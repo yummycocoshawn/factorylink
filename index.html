@@ -25,12 +25,25 @@ input[type=checkbox]{width:auto}
 #auth{grid-template-columns:1fr 1fr 1fr}
 #auth input{grid-column:1/-1}
 @media(max-width:480px){#auth{grid-template-columns:1fr}}
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.steps h2{font-size:1.05rem;margin:0}
+summary{cursor:pointer}
+@media(max-width:600px){.steps{grid-template-columns:1fr}}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <header><div><h1>FactoryLink 工廠直連</h1><p>買家找得到工廠，工廠也找得到買家。</p></div></header>
 <main>
+<details id="intro" class="card" open>
+<summary><strong>第一次使用？看這裡</strong></summary>
+<p>FactoryLink 讓需要加工的買家和能接單的工廠直接找到彼此。</p>
+<div class="steps">
+<div><h2>我是買家</h2><ol><li>註冊並登入</li><li>在「買家需求與競價」發布需求，等工廠報價</li><li>或到「找工廠」「閒置產能」主動聯絡</li></ol></div>
+<div><h2>我是工廠</h2><ol><li>註冊並登入</li><li>在「找工廠」登錄工廠資料</li><li>對買家需求報價，或發布閒置產能</li></ol></div>
+</div>
+<p><small>需求與閒置產能任何人都看得到；報價與洽詢只有雙方看得到。本站不經手款項，也尚未驗證會員身分，交易前請自行確認對方。</small></p>
+</details>
 <p class="note" id="msg" role="status" hidden></p>
 <form id="auth">
 <input name="email" type="email" required placeholder="Email" autocomplete="email">
@@ -134,6 +147,7 @@ async function load(){
 }
 function session(s){
   user=s?.user||null;
+  $('#intro').open=!user;
   $('#auth').hidden=!!user;$('#minewrap').hidden=!user;$('#who').hidden=!user;
   $('#who span').textContent=user?'已登入：'+user.email:'';
   form();load();
