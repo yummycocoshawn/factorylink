@@ -70,7 +70,8 @@ summary{cursor:pointer}
 <div id="chips" aria-label="常用關鍵字"><button type="button" data-k="CNC" aria-pressed="false">CNC</button><button type="button" data-k="射出" aria-pressed="false">射出</button><button type="button" data-k="鈑金" aria-pressed="false">鈑金</button><button type="button" data-k="模具" aria-pressed="false">模具</button><button type="button" data-k="3D 列印" aria-pressed="false">3D 列印</button><button type="button" data-k="鋁" aria-pressed="false">鋁</button><button type="button" data-k="不鏽鋼" aria-pressed="false">不鏽鋼</button><button type="button" data-k="塑膠" aria-pressed="false">塑膠</button></div>
 <label id="minewrap" hidden><input id="mine" type="checkbox"> 只看與我有關的（我發布、報價或洽詢過的）</label>
 <label id="when" hidden>我需要的日期（可不填）<input id="date" type="date"></label>
-<form id="add"></form>
+<button type="button" id="open" aria-controls="add" aria-expanded="false" hidden></button>
+<form id="add" hidden></form>
 <section id="list"></section>
 <p><small><a href="privacy.html">隱私權政策</a></small></p>
 </main>
@@ -94,7 +95,7 @@ function inquiries(x){
 let editing=null,started=false;
 function startEdit(id){
   const x=rows.find(r=>r.id===id);if(!x)return;
-  form();editing=id;
+  form();editing=id;showForm(true);
   const f=$('#add');
   for(const el of f.elements)if(el.name){el.value=x[el.name]??'';el.removeAttribute('min')}
   f.querySelector('strong').textContent='修改：'+x.title;
@@ -102,11 +103,18 @@ function startEdit(id){
   f.insertAdjacentHTML('beforeend','<button type="button" id="cancel">取消</button>');
   f.scrollIntoView({behavior:'smooth'});
 }
+const labels={demand:'發布採購需求',factory:'登錄工廠',capacity:'發布閒置產能'};
+function showForm(on){
+  $('#add').hidden=!on||!user;
+  $('#open').hidden=!user;
+  $('#open').textContent=on?'收合表單':'＋ '+labels[tab];
+  $('#open').setAttribute('aria-expanded',on);
+}
 function form(){
   editing=null;
+  showForm(false);
   const d=tab==='demand';
   $('#when').hidden=tab!=='capacity';
-  $('#add').hidden=!user;
   if(tab==='capacity'){
     $('#add').innerHTML=`<strong>發布閒置產能</strong>
     <input name="title" required maxlength="100" placeholder="機台或製程，例如 CNC 五軸加工">
@@ -225,9 +233,11 @@ $('#forgot').onclick=async e=>{
   say(error?'寄送失敗：'+error.message:'如果這個 Email 有註冊，重設密碼信會寄到信箱。');
   e.target.disabled=false;
 };
+$('#open').style.marginTop='12px';
+$('#open').onclick=()=>{const on=$('#add').hidden;if(!on&&editing)form();else showForm(on)};
 $('#out').onclick=()=>sb.auth.signOut();
 
-if(!window.supabase||!SUPABASE_URL||!SUPABASE_KEY){say('網站尚未完成資料庫設定。');$('#auth').hidden=true;$('#add').hidden=true}
+if(!window.supabase||!SUPABASE_URL||!SUPABASE_KEY){say('網站尚未完成資料庫設定。');$('#auth').hidden=true}
 else{
   // ?as=名稱 讓同一瀏覽器的不同分頁各自保持登入（測試多帳號用）
   const as=new URLSearchParams(location.search).get('as');
