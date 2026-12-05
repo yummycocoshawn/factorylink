@@ -20,12 +20,19 @@ form{display:grid;gap:8px;background:var(--card);padding:16px;border-radius:8px;
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin:12px 0}
 .card form{padding:0;margin:8px 0 0}
 small{color:#5b6965}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <header><div><h1>FactoryLink 工廠直連</h1><p>買家找得到工廠，工廠也找得到買家。</p></div></header>
 <main>
-<p class="note">展示版：資料只存在你自己的瀏覽器，其他人看不到，也不會真的送出。內建項目皆為虛構範例。</p>
+<p class="note" id="msg" role="status" hidden></p>
+<form id="auth">
+<input name="email" type="email" required placeholder="Email" autocomplete="email">
+<input name="password" type="password" required minlength="8" placeholder="密碼（至少 8 碼）" autocomplete="current-password">
+<button type="submit" value="in">登入</button><button type="submit" value="up">註冊新帳號</button>
+</form>
+<p id="who" hidden><span></span> <button id="out">登出</button></p>
 <nav>
 <button data-t="demand" class="on">買家需求與競價</button>
 <button data-t="factory">找工廠</button>
@@ -34,40 +41,85 @@ small{color:#5b6965}
 <form id="add"></form>
 <section id="list"></section>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
 <script>
-const KEY='factorylink-v1';
-const seed={demand:[{title:'範例：鋁合金支架 500 件',place:'台中',detail:'CNC 加工，6061 鋁，陽極處理，需 30 天交貨',bids:[]}],
-factory:[{title:'範例：甲精密加工廠',place:'台中',detail:'CNC 車銑、鋁與不鏽鋼，最小訂量 50'}]};
-let data;try{data=JSON.parse(localStorage.getItem(KEY))}catch{}
-data=data||seed;
-let tab='demand';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const save=()=>localStorage.setItem(KEY,JSON.stringify(data));
+const say=t=>{$('#msg').textContent=t;$('#msg').hidden=!t};
+let sb,user=null,tab='demand',rows=[],seq=0;
+
 function form(){
   const d=tab==='demand';
+  $('#add').hidden=!user;
   $('#add').innerHTML=`<strong>${d?'發布採購需求':'登錄工廠'}</strong>
-  <input name="title" required placeholder="${d?'需要什麼（品項與數量）':'工廠名稱'}">
-  <input name="place" required placeholder="地區">
-  <textarea name="detail" required placeholder="${d?'材質、製程、交期、預算':'可做的製程、材質、最小訂量、閒置產能'}"></textarea>
+  <input name="title" required maxlength="100" placeholder="${d?'需要什麼（品項與數量）':'工廠名稱'}">
+  <input name="place" required maxlength="50" placeholder="地區">
+  <textarea name="detail" required maxlength="2000" placeholder="${d?'材質、製程、交期、預算':'可做的製程、材質、最小訂量、閒置產能'}"></textarea>
+  ${d?'':'<input name="contact" required maxlength="200" placeholder="聯絡方式（登入會員看得到）">'}
   <button type="submit">${d?'發布需求':'登錄工廠'}</button>`;
 }
-function list(){
-  const q=$('#q').value.trim().toLowerCase();
-  const rows=data[tab].map((x,i)=>[x,i]).filter(([x])=>(x.title+x.place+x.detail).toLowerCase().includes(q));
-  $('#list').innerHTML=rows.map(([x,i])=>`<article class="card"><h3>${esc(x.title)}</h3><small>${esc(x.place)}</small><p>${esc(x.detail)}</p>${tab==='demand'?`
-  <strong>報價（${x.bids.length}）</strong><ul>${[...x.bids].sort((a,b)=>a.price-b.price).map(b=>`<li>${esc(b.name)}：NT$ ${b.price.toLocaleString()}，${b.days} 天</li>`).join('')}</ul>
-  <form data-i="${i}"><input name="name" required placeholder="你的工廠名稱"><input name="price" type="number" min="1" required placeholder="總價 NT$"><input name="days" type="number" min="1" required placeholder="交期天數"><button type="submit">送出報價</button></form>`:''}</article>`).join('')||'<p>沒有符合的結果。</p>';
+function bids(x){
+  if(!user)return '<p><small>登入後即可報價。</small></p>';
+  const mine=x.owner===user.id;
+  const items=[...(x.bids||[])].sort((a,b)=>a.price-b.price).map(b=>`<li>${esc(b.name)}：NT$ ${Number(b.price).toLocaleString()}，${Number(b.days)} 天，聯絡：${esc(b.contact)}${b.owner===user.id?` <button data-del="bids:${Number(b.id)}">撤回</button>`:''}</li>`).join('');
+  return `<strong>${mine?'收到的報價':'我的報價'}</strong><ul>${items||'<li>尚無</li>'}</ul>`+(mine?'':`<form data-demand="${Number(x.id)}">
+  <input name="name" required maxlength="100" placeholder="你的工廠名稱"><input name="price" type="number" min="1" step="1" required placeholder="總價 NT$"><input name="days" type="number" min="1" step="1" required placeholder="交期天數"><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這位買家看得到）"><button type="submit">送出報價</button></form>`);
 }
-document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t)return;tab=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));form();list()};
-$('#q').oninput=list;
-document.addEventListener('submit',e=>{
-  e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f));
-  if(f.id==='add'){data[tab].unshift(tab==='demand'?{...v,bids:[]}:v);f.reset()}
-  else data.demand[f.dataset.i].bids.push({name:v.name,price:+v.price,days:+v.days});
-  save();list();
+function draw(){
+  const q=$('#q').value.trim().toLowerCase(),d=tab==='demand',table=d?'demands':'factories';
+  const found=rows.filter(x=>(x.title+x.place+x.detail).toLowerCase().includes(q));
+  $('#list').innerHTML=!d&&!user?'<p>登入後才能查看工廠名單。</p>':found.map(x=>`<article class="card"><h3>${esc(x.title)}</h3><small>${esc(x.place)}</small><p>${esc(x.detail)}</p>${d?bids(x):`<p>聯絡：${esc(x.contact)}</p>`}${user&&x.owner===user.id?`<button data-del="${table}:${Number(x.id)}">刪除</button>`:''}</article>`).join('')||'<p>目前沒有資料。</p>';
+}
+async function load(){
+  const n=++seq,d=tab==='demand';
+  let data=[],error=null;
+  if(d||user)({data,error}=await sb.from(d?'demands':'factories').select(d&&user?'*,bids(*)':'*').order('created_at',{ascending:false}));
+  if(n!==seq)return;
+  if(error)say('讀取失敗：'+error.message);
+  rows=data||[];draw();
+}
+function session(s){
+  user=s?.user||null;
+  $('#auth').hidden=!!user;$('#who').hidden=!user;
+  $('#who span').textContent=user?'已登入：'+user.email:'';
+  form();load();
+}
+
+document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t||!sb)return;tab=t;rows=[];document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));form();draw();load()};
+$('#q').oninput=draw;
+document.addEventListener('submit',async e=>{
+  e.preventDefault();if(!sb)return;
+  const f=e.target,v=Object.fromEntries(new FormData(f)),btn=e.submitter;
+  btn.disabled=true;say('');
+  let error;
+  if(f.id==='auth'){
+    if(btn.value==='up'){
+      const r=await sb.auth.signUp({...v,options:{emailRedirectTo:location.origin+location.pathname}});
+      error=r.error;if(!error&&!r.data.session)say('請到信箱點確認連結，再回來登入。');
+    }else ({error}=await sb.auth.signInWithPassword(v));
+    if(!error)f.reset();
+  }else{
+    if(f.id==='add')({error}=await sb.from(tab==='demand'?'demands':'factories').insert(v));
+    else ({error}=await sb.from('bids').insert({...v,demand_id:+f.dataset.demand}));
+    if(!error){f.reset();await load()}
+  }
+  if(error)say('失敗：'+error.message);
+  btn.disabled=false;
 });
-form();list();
+document.addEventListener('click',async e=>{
+  const k=e.target.dataset.del;if(!k||!confirm('確定要刪除？'))return;
+  const [table,id]=k.split(':');
+  const {error}=await sb.from(table).delete().eq('id',+id);
+  if(error)say('刪除失敗：'+error.message);else load();
+});
+$('#out').onclick=()=>sb.auth.signOut();
+
+if(!window.supabase||!SUPABASE_URL||!SUPABASE_KEY){say('網站尚未完成資料庫設定。');$('#auth').hidden=true;$('#add').hidden=true}
+else{
+  sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  sb.auth.onAuthStateChange((_,s)=>setTimeout(()=>session(s),0));
+}
 </script>
 </body>
 </html>
