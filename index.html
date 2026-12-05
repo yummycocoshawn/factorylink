@@ -236,14 +236,38 @@ async function news(){
   $('#news span').textContent='你有'+[b.length?` ${b.length} 則新報價（在「買家需求與競價」）`:'',i.length?` ${i.length} 則新洽詢（在「閒置產能」）`:''].filter(Boolean).join('、');
 }
 $('#read').onclick=()=>{if(user&&latest)localStorage.setItem(seenKey(),latest);$('#news').hidden=true};
-setInterval(()=>{if(sb&&!document.hidden)news()},60000);
-async function load(){
+// 自動更新：每 10 秒檢查一次，切回分頁時立即檢查
+const refresh=()=>{if(sb&&started&&!document.hidden)load(true)};
+setInterval(refresh,10000);
+document.addEventListener('visibilitychange',refresh);
+let shown='';
+// 重畫清單時保留卡片內打到一半的內容、展開狀態與游標位置
+function redraw(){
+  const key=f=>f.dataset.demand?'d'+f.dataset.demand:'c'+f.dataset.capacity;
+  const saved={};let focus=null;
+  document.querySelectorAll('#list form').forEach(f=>{
+    saved[key(f)]={open:!!f.closest('details')?.open,values:[...f.elements].filter(el=>el.name).map(el=>[el.name,el.value])};
+    const el=document.activeElement;
+    if(f.contains(el)&&el.name)focus={k:key(f),name:el.name,pos:el.selectionStart};
+  });
+  draw();
+  document.querySelectorAll('#list form').forEach(f=>{
+    const old=saved[key(f)];if(!old)return;
+    if(old.open&&f.closest('details'))f.closest('details').open=true;
+    for(const [n,v] of old.values)f.elements.namedItem(n).value=v;
+    if(focus&&focus.k===key(f)){
+      const el=f.elements.namedItem(focus.name);el.focus({preventScroll:true});
+      if(focus.pos!=null)el.setSelectionRange(focus.pos,focus.pos);
+    }
+  });
+}
+async function load(quiet){
   news();
   const n=++seq,t=tab,child={demand:'bids',capacity:'inquiries'}[t];
   let data=[],error=null;
   if(t!=='factory'||user)({data,error}=await sb.from(tables[t]).select(child&&user?`*,${child}(*)`:'*').order('created_at',{ascending:false}));
   if(n!==seq)return;
-  if(error)say('讀取失敗：'+error.message);
+  if(error){if(!quiet)say('讀取失敗：'+error.message);if(quiet)return}
   const [f,c]=await Promise.all([user?sb.from('favorites').select('kind,item_id'):{data:[]},sb.rpc('bid_counts')]);
   const one=t==='factory'&&(data||[]).find(x=>x.id===viewId());
   const caps=one?await sb.from('capacities').select('*').eq('owner',one.owner).gte('end_date',today()):{data:[]};
@@ -251,7 +275,10 @@ async function load(){
   favs=new Set((f.data||[]).map(r=>r.kind+':'+r.item_id));
   counts=Object.fromEntries((c.data||[]).map(r=>[r.demand_id,r.factories]));
   extra=caps.data||[];
-  rows=data||[];regions();draw();stats();
+  const sig=JSON.stringify([t,data,c.data,f.data,caps.data,user?.id,today()]);
+  if(quiet&&sig===shown)return;
+  shown=sig;
+  rows=data||[];regions();quiet?redraw():draw();stats();
 }
 function session(s){
   // 同一位使用者的重複事件不重畫，避免清掉打到一半的內容
