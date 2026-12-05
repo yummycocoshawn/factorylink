@@ -354,6 +354,7 @@ function session(s){
 }
 
 document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t||!sb)return;if(t!=='factory'&&viewId())history.replaceState(null,'',location.pathname+location.search);tab=t;rows=[];document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));form();draw();load()};
+$('#q').oninput=draw;
 $('#date').oninput=draw;
 $('#mine').onchange=draw;
 $('#region').onchange=$('#proc').onchange=$('#mat').onchange=$('#sort').onchange=draw;
