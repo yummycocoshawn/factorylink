@@ -85,6 +85,8 @@ details>form{margin-top:8px}
 .tag{display:inline-block;font-size:.85rem;background:#eef2f7;border-radius:4px;padding:0 8px;margin:2px 0}
 .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
 .photos figure{margin:0}.photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px}
+dialog{width:min(560px,calc(100% - 24px));border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
+dialog li{margin:6px 0}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -150,6 +152,7 @@ details>form{margin-top:8px}
 <p id="pager" hidden><button type="button" data-step="-1">上一頁</button> <span></span> <button type="button" data-step="1">下一頁</button></p>
 <p><small><a href="privacy.html">隱私權政策</a></small></p>
 </main>
+<dialog id="dlg" aria-label="需求圖面"><div id="dbody"></div><p><button type="button" id="dclose">關閉</button></p></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script>
@@ -224,6 +227,55 @@ function bids(x){
   return `<strong>${mine?'收到的報價（'+list.length+'）':'我的報價'}</strong>${table}`+(mine?'':ended(x)?'<p><small>此需求目前不接受報價。</small></p>':`<details><summary>我要報價</summary><form data-demand="${Number(x.id)}">
   <input name="name" required maxlength="100" placeholder="你的工廠名稱"><input name="price" type="number" min="1" step="1" required placeholder="總價 NT$"><input name="days" type="number" min="1" step="1" required placeholder="交期天數"><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這位買家看得到）"><button type="submit">送出報價</button></form></details>`);
 }
+let drawings={},dlgId=0;
+const sheets=()=>sb.storage.from('drawings');
+function drawingButton(x){
+  if(!user)return '';
+  const mine=x.owner===user.id,n=drawings[x.id]||0,wait=mine?(x.drawing_access||[]).filter(a=>!a.approved).length:0;
+  if(!mine&&!n)return '';
+  return `<p><button type="button" data-drawings="${Number(x.id)}">圖面（${Number(n)} 個檔案${wait?`，${wait} 個申請待處理`:''}）</button></p>`;
+}
+async function openDrawings(id){
+  const x=rows.find(r=>r.id===id);if(!x||!user)return;
+  dlgId=id;
+  const mine=x.owner===user.id,dir=`${x.owner}/${id}`;
+  const [files,acc]=await Promise.all([sheets().list(dir,{sortBy:{column:'name',order:'asc'}}),sb.from('drawing_access').select('*').eq('demand_id',id).order('created_at')]);
+  if(dlgId!==id)return;
+  if(files.error||acc.error){say('讀取圖面失敗：'+(files.error||acc.error).message);return}
+  const list=files.data.map((f,i)=>{const path=esc(dir+'/'+f.name);return `<li>圖面 ${i+1}（${esc(f.name.split('.').pop().toUpperCase())}） <button type="button" data-get="${path}">下載</button>${mine?` <button type="button" data-drop="${path}">刪除</button>`:''}</li>`}).join('');
+  let body;
+  if(mine){
+    const ids=acc.data.map(a=>a.requester);
+    const v=ids.length?(await sb.from('factories').select('owner,title').eq('verified',true).in('owner',ids)).data||[]:[];
+    const who=acc.data.map(a=>{const names=v.filter(f=>f.owner===a.requester).map(f=>f.title).join('、');
+      return `<li>${esc(a.name)}<br><small>${names?'已驗證工廠：'+esc(names):'未驗證（名稱是對方自己填的）'}・${a.approved?'已同意':'待處理'}</small><br>${a.approved?'':`<button type="button" data-allow="${esc(a.requester)}">同意</button> `}<button type="button" data-deny="${esc(a.requester)}">${a.approved?'收回權限':'拒絕'}</button></li>`}).join('');
+    body=`<ul>${list||'<li>尚未上傳</li>'}</ul>${files.data.length<5?'<label>上傳圖面（PDF、JPG、PNG，每個 5MB 以內，最多 5 個）<input type="file" accept=".pdf,.jpg,.jpeg,.png" data-sheet="'+esc(dir)+'"></label>':''}<h4>查看申請</h4><ul>${who||'<li>目前沒有</li>'}</ul><p><small>只有你和你同意的會員看得到。對方下載過的檔案無法收回，請先確認對方身分。</small></p>`;
+  }else{
+    const a=acc.data.find(r=>r.requester===user.id);
+    body=a?.approved?`<ul>${list||'<li>目前沒有檔案</li>'}</ul><p><small>圖面僅供評估這個案件，請勿轉傳。</small></p>`
+      :a?`<p>申請已送出，等待買家同意。</p><button type="button" data-deny="${esc(user.id)}">取消申請</button>`
+      :`<p>這些圖面需要買家同意才能查看。</p><form data-ask="${Number(id)}"><input name="name" required maxlength="100" placeholder="你的工廠名稱（買家會看到）"><button type="submit">申請查看</button></form>`;
+  }
+  $('#dbody').innerHTML=`<h3>圖面：${esc(x.title)}</h3><p class="note" id="dmsg" role="status" hidden></p>${body}`;
+  if(!$('#dlg').open)$('#dlg').showModal();
+}
+const dsay=t=>{const m=$('#dmsg');if(m){m.textContent=t;m.hidden=!t}};
+async function dialogClick(t){
+  if(t.id==='dclose'){$('#dlg').close();return}
+  const {get,drop,allow,deny}=t.dataset;
+  let error;
+  if(get){
+    const r=await sheets().createSignedUrl(get,60,{download:true});
+    if(r.error)dsay('下載失敗：'+r.error.message);else location.assign(r.data.signedUrl);
+    return;
+  }
+  if(drop){if(!confirm('確定要刪除這個圖面？'))return;({error}=await sheets().remove([drop]))}
+  else if(allow){const r=await sb.from('drawing_access').update({approved:true}).eq('demand_id',dlgId).eq('requester',allow).select();error=r.error||(r.data.length?null:{message:'沒有修改到任何資料'})}
+  else if(deny)({error}=await sb.from('drawing_access').delete().eq('demand_id',dlgId).eq('requester',deny));
+  else return;
+  if(error){dsay('失敗：'+error.message);return}
+  await openDrawings(dlgId);load();
+}
 let favs=new Set(),counts={},extra=[],photos=[],applied=false;
 const bucket=()=>sb.storage.from('factory-photos');
 function gallery(x){
@@ -251,7 +303,7 @@ function specs(x){
 }
 function more(x,single){
   const star=user?`<button type="button" data-fav="${Number(x.id)}" aria-pressed="${favs.has(tab+':'+x.id)}">${favs.has(tab+':'+x.id)?'★ 已收藏':'☆ 收藏'}</button> `:'';
-  if(tab==='demand')return `${specs(x)}${user&&x.owner===user.id?`<label>案件狀態 <select data-status="${Number(x.id)}">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===x.status?' selected':''}>${v}</option>`).join('')}</select></label>`:''}<p><small>${x.deadline?'報價截止：'+esc(x.deadline):'未設截止日'}・${Number(counts[x.id]||0)} 家已報價</small></p>${star}`;
+  if(tab==='demand')return `${specs(x)}${drawingButton(x)}${user&&x.owner===user.id?`<label>案件狀態 <select data-status="${Number(x.id)}">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===x.status?' selected':''}>${v}</option>`).join('')}</select></label>`:''}<p><small>${x.deadline?'報價截止：'+esc(x.deadline):'未設截止日'}・${Number(counts[x.id]||0)} 家已報價</small></p>${star}`;
   if(tab!=='factory')return star;
   if(!single)return `<p><a href="#factory-${Number(x.id)}">查看介紹頁</a></p>${star}`;
   const li=extra.map(c=>`<li>${esc(c.title)}（${esc(c.start_date)} 至 ${esc(c.end_date)}）</li>`);
@@ -328,9 +380,12 @@ async function news(){
   const res=await Promise.all(['bids','inquiries'].map(t=>sb.from(t).select('created_at').neq('owner',uid).gt('created_at',seen).order('created_at',{ascending:false})));
   if(user?.id!==uid||res.some(r=>r.error))return;
   const [b,i]=res.map(r=>r.data);
+  const asks=(await sb.from('drawing_access').select('demand_id').eq('approved',false).neq('requester',uid)).data?.length||0;
+  if(user?.id!==uid)return;
   latest=[b[0]?.created_at,i[0]?.created_at].filter(Boolean).sort((x,y)=>Date.parse(x)-Date.parse(y)).pop()||'';
-  $('#news').hidden=!latest;
-  $('#news span').textContent='你有'+[b.length?` ${b.length} 則新報價（在「買家需求與競價」）`:'',i.length?` ${i.length} 則新洽詢（在「閒置產能」）`:''].filter(Boolean).join('、');
+  $('#news').hidden=!latest&&!asks;
+  $('#read').hidden=!latest;
+  $('#news span').textContent='你有'+[b.length?` ${b.length} 則新報價（在「買家需求與競價」）`:'',i.length?` ${i.length} 則新洽詢（在「閒置產能」）`:'',asks?` ${asks} 個圖面查看申請待處理`:''].filter(Boolean).join('、');
 }
 $('#read').onclick=()=>{if(user&&latest)localStorage.setItem(seenKey(),latest);$('#news').hidden=true};
 // 自動更新：每 10 秒檢查一次，切回分頁時立即檢查
@@ -361,11 +416,13 @@ function redraw(){
 async function load(quiet){
   news();
   const n=++seq,t=tab,child={demand:'bids',capacity:'inquiries'}[t];
+  const embed=t==='demand'?'bids(*),drawing_access(requester,approved)':`${child}(*)`;
   let data=[],error=null;
-  ({data,error}=await sb.from(tables[t]).select(child&&user?`*,${child}(*)`:t==='factory'&&!user?'id,owner,title,place,detail,equipment,certs,verified,created_at':'*').order('created_at',{ascending:false}));
+  ({data,error}=await sb.from(tables[t]).select(child&&user?`*,${embed}`:t==='factory'&&!user?'id,owner,title,place,detail,equipment,certs,verified,created_at':'*').order('created_at',{ascending:false}));
   if(n!==seq)return;
   if(error){if(!quiet)say('讀取失敗：'+error.message);if(quiet)return}
   const [f,c]=await Promise.all([user?sb.from('favorites').select('kind,item_id'):{data:[]},sb.rpc('bid_counts')]);
+  const d=user?(await sb.rpc('drawing_counts')).data||[]:[];
   const one=t==='factory'&&(data||[]).find(x=>x.id===viewId());
   const caps=one?await sb.from('capacities').select('*').eq('owner',one.owner).gte('end_date',today()):{data:[]};
   const pics=one?(await bucket().list(`${one.owner}/${one.id}`,{sortBy:{column:'name',order:'asc'}})).data||[]:[];
@@ -374,8 +431,9 @@ async function load(quiet){
   favs=new Set((f.data||[]).map(r=>r.kind+':'+r.item_id));
   counts=Object.fromEntries((c.data||[]).map(r=>[r.demand_id,r.factories]));
   extra=caps.data||[];
+  drawings=Object.fromEntries(d.map(r=>[r.demand_id,r.files]));
   photos=pics.map(p=>p.name);applied=asked;
-  const sig=JSON.stringify([t,data,c.data,f.data,caps.data,pics,asked,user?.id,today()]);
+  const sig=JSON.stringify([d,t,data,c.data,f.data,caps.data,pics,asked,user?.id,today()]);
   if(quiet&&sig===shown)return;
   shown=sig;
   rows=data||[];regions();quiet?redraw():draw();stats();
@@ -389,6 +447,7 @@ function session(s){
   if(started&&(s?.user?.id||null)===(user?.id||null))return;
   started=true;
   user=s?.user||null;
+  $('#dlg').close();dlgId=0;$('#dbody').innerHTML='';
   $('#intro').open=!user;
   showAuth(false);$('#signin').hidden=!!user;$('#minewrap').hidden=!user;$('#favwrap').hidden=!user;$('#who').hidden=!user;
   $('#who span').textContent=user?'已登入：'+user.email:'';
@@ -429,6 +488,11 @@ document.addEventListener('submit',async e=>{
     }else ({error}=await sb.auth.signInWithPassword(v));
     if(!error)f.reset();
   }else{
+    if(f.dataset.ask){
+      ({error}=await sb.from('drawing_access').insert({demand_id:+f.dataset.ask,name:v.name}));
+      if(error)dsay('申請失敗：'+error.message);else await openDrawings(+f.dataset.ask);
+      btn.disabled=false;return;
+    }
     if(f.dataset.verify)({error}=await sb.from('factory_verifications').insert({...v,factory_id:+f.dataset.verify}));
     else if(f.id==='add'){
       for(const k of ['deadline','quantity','budget'])if(v[k]==='')v[k]=null;
@@ -456,12 +520,23 @@ document.addEventListener('change',async e=>{
     }catch{say('上傳失敗：無法讀取這個圖片檔。')}
     e.target.disabled=false;e.target.value='';load();return;
   }
+  const sheet=e.target.dataset?.sheet;
+  if(sheet&&file){
+    const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[file.type];
+    if(!ext||file.size>5242880){dsay('只接受 5MB 以內的 PDF、JPG、PNG。');e.target.value='';return}
+    e.target.disabled=true;dsay('上傳中…');
+    const {error}=await sheets().upload(`${sheet}/${Date.now()}.${ext}`,file,{contentType:file.type});
+    if(error){dsay('上傳失敗：'+error.message);e.target.disabled=false;e.target.value='';return}
+    await openDrawings(dlgId);load();return;
+  }
   const id=+e.target.dataset?.status;if(!id)return;
   const {data,error}=await sb.from('demands').update({status:e.target.value}).eq('id',id).select('id');
   if(error||!data.length)say('狀態更新失敗：'+(error?.message||'沒有權限'));
   load();
 });
 document.addEventListener('click',async e=>{
+  if(e.target.dataset.drawings){openDrawings(+e.target.dataset.drawings);return}
+  if(e.target.closest('#dlg')){dialogClick(e.target);return}
   if(e.target.dataset.photo){
     if(!confirm('確定要刪除這張照片？'))return;
     const {error}=await bucket().remove([e.target.dataset.photo]);
@@ -477,6 +552,12 @@ document.addEventListener('click',async e=>{
   if(e.target.id==='cancel'){form();return}
   const k=e.target.dataset.del;if(!k||!confirm('確定要刪除？'))return;
   const [table,id]=k.split(':');
+  // 刪需求前先刪掉它的圖面檔
+  if(table==='demands'){
+    const dir=`${user.id}/${+id}`,old=await sheets().list(dir);
+    const gone=old.error||!old.data.length?old:await sheets().remove(old.data.map(f=>dir+'/'+f.name));
+    if(gone.error){say('刪除圖面失敗，需求沒有刪除：'+gone.error.message);return}
+  }
   const {error}=await sb.from(table).delete().eq('id',+id);
   if(error)say('刪除失敗：'+error.message);else load();
 });
@@ -491,6 +572,7 @@ $('#forgot').onclick=async e=>{
 $('#open').style.marginTop='12px';
 $('#open').onclick=()=>{const on=$('#add').hidden;if(!on&&editing)form();else showForm(on)};
 $('#signin').onclick=()=>{const on=$('#auth').hidden;showAuth(on);if(on){$('#auth').scrollIntoView({behavior:'smooth'});$('#auth').elements.email.focus({preventScroll:true})}};
+$('#dlg').onclose=()=>{dlgId=0};
 $('#out').onclick=()=>sb.auth.signOut();
 
 if(!window.supabase||!SUPABASE_URL||!SUPABASE_KEY){say('網站尚未完成資料庫設定。')}
