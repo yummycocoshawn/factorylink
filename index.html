@@ -33,8 +33,6 @@ input[type=checkbox]{width:auto}
 .steps h2{font-size:1.05rem;margin:0}
 summary{cursor:pointer}
 @media(max-width:600px){.steps{grid-template-columns:1fr}}
-#chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-#chips button{padding:2px 12px;border-radius:99px}
 button[data-del]{color:#a82a1f;border-color:#a82a1f;margin-left:20px}
 :root{--ink:#122a47;--accent:#1d4e89;--cta:#c2500f;--bg:#f3f5f8;--line:#d7dde6}
 main,header div{max-width:1080px}
@@ -60,6 +58,9 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}
 th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
 td button[data-del]{margin:0;padding:2px 8px}
 details>form{margin-top:8px}
+#filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;margin:10px 0 0;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:8px;min-width:0}
+#filters select{display:block;width:100%;margin:2px 0 0}
+#total{grid-column:1/-1;margin:0;font-size:.9rem}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -105,8 +106,14 @@ details>form{margin-top:8px}
 <button data-t="capacity">閒置產能</button>
 </nav>
 <input id="q" type="search" placeholder="搜尋，例如 CNC、鋁、台中" aria-label="搜尋" style="margin-top:12px">
-<div id="chips" aria-label="常用關鍵字"><button type="button" data-k="CNC" aria-pressed="false">CNC</button><button type="button" data-k="射出" aria-pressed="false">射出</button><button type="button" data-k="鈑金" aria-pressed="false">鈑金</button><button type="button" data-k="模具" aria-pressed="false">模具</button><button type="button" data-k="3D 列印" aria-pressed="false">3D 列印</button><button type="button" data-k="鋁" aria-pressed="false">鋁</button><button type="button" data-k="不鏽鋼" aria-pressed="false">不鏽鋼</button><button type="button" data-k="塑膠" aria-pressed="false">塑膠</button></div>
-<select id="region" aria-label="地區"><option value="">全部地區</option></select>
+<fieldset id="filters"><legend>篩選</legend>
+<label>製程<select id="proc"></select></label>
+<label>材質<select id="mat"></select></label>
+<label>地區<select id="region"><option value="">全部地區</option></select></label>
+<label>排序<select id="sort"><option value="">最新發布</option><option value="old">最早發布</option><option value="soon">日期近的優先</option><option value="few">報價較少的優先</option></select></label>
+<button type="button" id="clear">清除篩選</button>
+<p id="total" role="status"></p>
+</fieldset>
 <label id="minewrap" hidden><input id="mine" type="checkbox"> 只看與我有關的（我發布、報價或洽詢過的）</label>
 <label id="favwrap" hidden><input id="favonly" type="checkbox"> 只看我的收藏</label>
 <p id="back" hidden><a href="#">← 回工廠名單</a></p>
@@ -156,6 +163,9 @@ function showForm(on){
 }
 function form(){
   editing=null;
+  const hide={soon:tab==='factory',few:tab!=='demand'};
+  for(const o of $('#sort').options)o.hidden=o.disabled=!!hide[o.value];
+  if(hide[$('#sort').value])$('#sort').value='';
   showForm(false);
   const d=tab==='demand';
   $('#when').hidden=tab!=='capacity';
@@ -217,6 +227,20 @@ async function stats(){
   $('#stats').hidden=!d.count&&!c.count;
 }
 const PER=12;
+const PROC={'CNC 加工':/cnc|車削|車銑|銑削/i,'鈑金':/鈑金|折彎/,'雷射切割／雕刻':/雷射/,'射出成型':/射出/,'模具':/模具|模壓/,'3D 列印':/3d\s*列印/i,'壓鑄':/壓鑄/,'焊接':/焊/,'表面處理':/表面處理|陽極|噴塗|電鍍/};
+const MAT={'鋁':/鋁|alumin/i,'不鏽鋼':/不鏽鋼|不銹鋼/,'碳鋼／鋼材':/碳鋼|鋼材|鋼板|模具鋼/,'黃銅／銅':/銅/,'鋅合金':/鋅合金/,'鈦':/鈦/,'塑膠／樹脂':/塑膠|abs|pc|尼龍|壓克力|樹脂/i,'橡膠／矽膠':/橡|矽膠/,'木材':/木/};
+for(const [id,map,all] of [['#proc',PROC,'全部製程'],['#mat',MAT,'全部材質']])
+  $(id).innerHTML=`<option value="">${all}</option>`+Object.keys(map).map(k=>`<option>${k}</option>`).join('');
+const matches=x=>{
+  const text=[x.title,x.detail,x.equipment].join(' ');
+  return [['#proc',PROC],['#mat',MAT]].every(([id,map])=>!$(id).value||map[$(id).value].test(text));
+};
+function ordered(list){
+  const how=$('#sort').value;
+  const when=x=>(tab==='capacity'?x.start_date:x.deadline)||'9999-12-31';
+  const by={old:(a,b)=>a.created_at.localeCompare(b.created_at),soon:(a,b)=>when(a).localeCompare(when(b)),few:(a,b)=>(counts[a.id]||0)-(counts[b.id]||0)}[how];
+  return by?[...list].sort(by):list;
+}
 let page=1,pageKey='';
 function draw(){
   const q=$('#q').value.trim().toLowerCase(),d=tab==='demand',c=tab==='capacity',table=tables[tab],date=$('#date').value;
@@ -224,10 +248,12 @@ function draw(){
   const region=$('#region').value;
   const single=tab==='factory'?viewId():0,onlyFav=user&&$('#favonly').checked;
   $('#back').hidden=!single;$('#list').classList.toggle('single',!!single);
-  const found=rows.filter(x=>(!single||x.id===single)&&(!onlyFav||favs.has(tab+':'+x.id))&&(!region||x.place.trim()===region)&&(!onlyMine||x.owner===user.id||[...(x.bids||[]),...(x.inquiries||[])].some(r=>r.owner===user.id))&&(x.title+x.place+x.detail).toLowerCase().includes(q)&&(!c||((x.end_date>=today()||x.owner===user?.id)&&(!date||(x.start_date<=date&&x.end_date>=date)))));
-  const filters=JSON.stringify([tab,q,date,region,onlyFav,$('#mine').checked,single]);
-  if(filters!==pageKey){page=1;pageKey=filters}
+  const found=ordered(rows.filter(x=>matches(x)&&(!single||x.id===single)&&(!onlyFav||favs.has(tab+':'+x.id))&&(!region||x.place.trim()===region)&&(!onlyMine||x.owner===user.id||[...(x.bids||[]),...(x.inquiries||[])].some(r=>r.owner===user.id))&&(x.title+x.place+x.detail).toLowerCase().includes(q)&&(!c||((x.end_date>=today()||x.owner===user?.id)&&(!date||(x.start_date<=date&&x.end_date>=date))))));
   const pages=Math.max(1,Math.ceil(found.length/PER)),locked=tab==='factory'&&!user;
+  const filters=JSON.stringify([tab,q,date,region,onlyFav,$('#mine').checked,single,$('#proc').value,$('#mat').value,$('#sort').value]);
+  $('#total').textContent=locked?'':`符合 ${found.length} 筆`;
+  $('#filters').hidden=!!single;
+  if(filters!==pageKey){page=1;pageKey=filters}
   page=Math.min(page,pages);
   $('#pager').hidden=locked||pages<2;
   $('#pager span').textContent=`第 ${page} / ${pages} 頁，共 ${found.length} 筆`;
@@ -307,12 +333,10 @@ function session(s){
 }
 
 document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t||!sb)return;if(t!=='factory'&&viewId())history.replaceState(null,'',location.pathname+location.search);tab=t;rows=[];document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));form();draw();load()};
-const markChips=()=>document.querySelectorAll('#chips button').forEach(b=>{const on=b.dataset.k===$('#q').value;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
-$('#chips').onclick=e=>{const k=e.target.dataset.k;if(!k||!sb)return;$('#q').value=$('#q').value===k?'':k;markChips();draw()};
-$('#q').oninput=()=>{markChips();draw()};
 $('#date').oninput=draw;
 $('#mine').onchange=draw;
-$('#region').onchange=draw;
+$('#region').onchange=$('#proc').onchange=$('#mat').onchange=$('#sort').onchange=draw;
+$('#clear').onclick=()=>{for(const id of ['#q','#proc','#mat','#region','#sort','#date'])$(id).value='';$('#mine').checked=$('#favonly').checked=false;draw()};
 $('#pager').onclick=e=>{const step=+e.target.dataset.step;if(!step)return;page+=step;draw();$('nav').scrollIntoView()};
 $('#favonly').onchange=draw;
 const route=()=>{if(!sb)return;if(viewId()&&tab!=='factory')document.querySelector('[data-t=factory]').click();else load()};
