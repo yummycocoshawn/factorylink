@@ -87,6 +87,19 @@ details>form{margin-top:8px}
 .photos figure{margin:0}.photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px}
 dialog{width:min(560px,calc(100% - 24px));border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
 dialog li{margin:6px 0}
+#chatbtn{position:fixed;right:16px;bottom:16px;z-index:20;background:var(--accent);color:#fff;border-radius:99px;padding:12px 22px;box-shadow:0 4px 14px #0004}
+#chatbtn.new{background:var(--cta);border-color:var(--cta)}
+#chat{position:fixed;right:16px;bottom:76px;z-index:20;width:min(360px,calc(100% - 32px));height:min(520px,calc(100% - 100px));display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px #0003;overflow:hidden}
+#chat header{display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--ink);color:#fff}
+#chat header strong{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#chat header button{background:transparent;color:#fff;border:0;padding:2px 8px}
+#chatbody{flex:1;overflow-y:auto;padding:10px;overflow-wrap:anywhere}
+#chatbody .row{display:grid;width:100%;text-align:left;margin-bottom:8px;border-color:var(--line);color:var(--ink)}
+.msg{margin:8px 0;max-width:85%}.msg p{margin:0;padding:6px 10px;border-radius:10px;background:#eef2f7;white-space:pre-wrap;width:fit-content}
+.msg.mine{margin-left:auto}.msg.mine p{margin-left:auto;background:#dbe8fb}.msg.mine small{display:block;text-align:right}
+#chaterr{margin:0;padding:4px 10px;background:#fff4cf}
+#chatform{margin:0;padding:8px;border-top:1px solid var(--line);border-radius:0}
+#pager,main>p:last-of-type{margin-bottom:64px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -123,7 +136,7 @@ dialog li{margin:6px 0}
 <div><h2>我是買家</h2><ol><li>註冊並登入</li><li>在「買家需求與競價」發布需求，等工廠報價</li><li>或到「找工廠」「閒置產能」主動聯絡</li></ol></div>
 <div><h2>我是工廠</h2><ol><li>註冊並登入</li><li>在「找工廠」登錄工廠資料</li><li>對買家需求報價，或發布閒置產能</li></ol></div>
 </div>
-<p><small>需求與閒置產能任何人都看得到；報價與洽詢只有雙方看得到。本站不經手款項，也尚未驗證會員身分，交易前請自行確認對方。</small></p>
+<p><small>需求與閒置產能任何人都看得到；報價、洽詢與站內訊息只有雙方看得到。本站不經手款項，也尚未驗證會員身分，交易前請自行確認對方。</small></p>
 </details>
 <p id="who" hidden><span></span> <button id="out">登出</button></p>
 <p class="note" id="news" role="status" hidden><span></span> <button id="read">標示為已讀</button></p>
@@ -168,7 +181,7 @@ const tables={demand:'demands',factory:'factories',capacity:'capacities'};
 function inquiries(x){
   if(!user)return '<p><small>登入後即可洽詢。</small></p>';
   const mine=x.owner===user.id;
-  const items=(x.inquiries||[]).map(i=>`<li>${esc(i.name)}：${esc(i.message)}（聯絡：${link(i.contact)}）${i.owner===user.id?` <button data-del="inquiries:${Number(i.id)}">撤回</button>`:''}</li>`).join('');
+  const items=(x.inquiries||[]).map(i=>`<li>${esc(i.name)}：${esc(i.message)}（聯絡：${link(i.contact)}）${mine?` <button type="button" data-chat="inquiry:${Number(i.id)}:${esc(i.owner)}" data-title="${esc(i.name)}">傳訊息</button>`:''}${i.owner===user.id?` <button data-del="inquiries:${Number(i.id)}">撤回</button>`:''}</li>`).join('');
   return `<strong>${mine?'收到的洽詢':'我的洽詢'}</strong><ul>${items||'<li>尚無</li>'}</ul>`+(mine?'':`<form data-capacity="${Number(x.id)}">
   <input name="name" required maxlength="100" placeholder="你的公司或姓名"><textarea name="message" required maxlength="1000" placeholder="想做什麼、數量、希望時間"></textarea><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這間工廠看得到）"><button type="submit">送出洽詢</button></form>`);
 }
@@ -222,7 +235,7 @@ function bids(x){
   const mine=x.owner===user.id;
   const list=[...(x.bids||[])].sort((p,q)=>p.price-q.price);
   const low=Math.min(...list.map(q=>q.price)),fast=Math.min(...list.map(q=>q.days)),many=list.length>1;
-  const trs=list.map(q=>`<tr><td data-th="工廠">${esc(q.name)}${x.updated_at&&Date.parse(x.updated_at)>Date.parse(q.created_at)?'<br><mark>出價後需求有修改，請重新確認</mark>':''}</td><td data-th="總價">NT$ ${Number(q.price).toLocaleString()}${many&&q.price===low?' <span class="badge">最低價</span>':''}</td><td data-th="交期">${Number(q.days)} 天${many&&q.days===fast?' <span class="badge">最快</span>':''}</td><td data-th="聯絡">${link(q.contact)}${q.owner===user.id?`<br><button data-del="bids:${Number(q.id)}">撤回</button>`:''}</td></tr>`).join('');
+  const trs=list.map(q=>`<tr><td data-th="工廠">${esc(q.name)}${x.updated_at&&Date.parse(x.updated_at)>Date.parse(q.created_at)?'<br><mark>出價後需求有修改，請重新確認</mark>':''}</td><td data-th="總價">NT$ ${Number(q.price).toLocaleString()}${many&&q.price===low?' <span class="badge">最低價</span>':''}</td><td data-th="交期">${Number(q.days)} 天${many&&q.days===fast?' <span class="badge">最快</span>':''}</td><td data-th="聯絡">${link(q.contact)}${mine?`<br><button type="button" data-chat="bid:${Number(q.id)}:${esc(q.owner)}" data-title="${esc(q.name)}">傳訊息</button>`:''}${q.owner===user.id?`<br><button data-del="bids:${Number(q.id)}">撤回</button>`:''}</td></tr>`).join('');
   const table=list.length?`<div class="scroll"><table class="quotes"><tr><th>工廠</th><th>總價</th><th>交期</th><th>聯絡</th></tr>${trs}</table></div>`:'<p><small>尚無</small></p>';
   return `<strong>${mine?'收到的報價（'+list.length+'）':'我的報價'}</strong>${table}`+(mine?'':ended(x)?'<p><small>此需求目前不接受報價。</small></p>':`<details><summary>我要報價</summary><form data-demand="${Number(x.id)}">
   <input name="name" required maxlength="100" placeholder="你的工廠名稱"><input name="price" type="number" min="1" step="1" required placeholder="總價 NT$"><input name="days" type="number" min="1" step="1" required placeholder="交期天數"><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這位買家看得到）"><button type="submit">送出報價</button></form></details>`);
@@ -303,7 +316,8 @@ function specs(x){
   return items.length?`<p>${items.map(([k,v])=>`<span class="tag">${k}：${esc(v)}</span>`).join(' ')}</p>`:'';
 }
 function more(x,single){
-  const star=user?`<button type="button" data-fav="${Number(x.id)}" aria-pressed="${favs.has(tab+':'+x.id)}">${favs.has(tab+':'+x.id)?'★ 已收藏':'☆ 收藏'}</button> `:'';
+  const talk=user&&x.owner!==user.id?`<button type="button" data-chat="${tab}:${Number(x.id)}:${esc(x.owner)}" data-title="${esc(x.title)}">傳訊息</button> `:'';
+  const star=talk+(user?`<button type="button" data-fav="${Number(x.id)}" aria-pressed="${favs.has(tab+':'+x.id)}">${favs.has(tab+':'+x.id)?'★ 已收藏':'☆ 收藏'}</button> `:'');
   if(tab==='demand')return `${specs(x)}${drawingButton(x)}${user&&x.owner===user.id?`<label>案件狀態 <select data-status="${Number(x.id)}">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===x.status?' selected':''}>${v}</option>`).join('')}</select></label>`:''}<p><small>${x.deadline?'報價截止：'+esc(x.deadline):'未設截止日'}・${Number(counts[x.id]||0)} 家已報價</small></p>${star}`;
   if(tab!=='factory')return star;
   if(!single)return `<p><a href="#factory-${Number(x.id)}">查看介紹頁</a></p>${star}`;
@@ -461,6 +475,7 @@ function session(s){
   if(started&&(s?.user?.id||null)===(user?.id||null))return;
   started=true;
   user=s?.user||null;
+  window.chatReset?.();
   $('#dlg').close();dlgId=0;$('#dbody').innerHTML='';
   $('#intro').open=!user;
   showAuth(false);$('#signin').hidden=!!user;$('#minewrap').hidden=!user;$('#favwrap').hidden=!user;$('#who').hidden=!user;
@@ -598,5 +613,6 @@ else{
   sb.auth.onAuthStateChange((event,s)=>setTimeout(()=>{if(event==='PASSWORD_RECOVERY')$('#reset').hidden=false;if(event==='SIGNED_OUT')$('#reset').hidden=true;session(s)},0));
 }
 </script>
+<script src="chat.js?1"></script>
 </body>
 </html>
