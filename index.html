@@ -20,6 +20,11 @@ form{display:grid;gap:8px;background:var(--card);padding:16px;border-radius:8px;
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin:12px 0}
 .card form{padding:0;margin:8px 0 0}
 small{color:#5b6965}
+#minewrap{display:block;margin-top:8px}
+input[type=checkbox]{width:auto}
+#auth{grid-template-columns:1fr 1fr 1fr}
+#auth input{grid-column:1/-1}
+@media(max-width:480px){#auth{grid-template-columns:1fr}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -45,6 +50,7 @@ small{color:#5b6965}
 <button data-t="capacity">閒置產能</button>
 </nav>
 <input id="q" type="search" placeholder="搜尋，例如 CNC、鋁、台中" aria-label="搜尋" style="margin-top:12px">
+<label id="minewrap" hidden><input id="mine" type="checkbox"> 只看與我有關的（我發布、報價或洽詢過的）</label>
 <label id="when" hidden>我需要的日期（可不填）<input id="date" type="date"></label>
 <form id="add"></form>
 <section id="list"></section>
@@ -96,7 +102,8 @@ function bids(x){
 }
 function draw(){
   const q=$('#q').value.trim().toLowerCase(),d=tab==='demand',c=tab==='capacity',table=tables[tab],date=$('#date').value;
-  const found=rows.filter(x=>(x.title+x.place+x.detail).toLowerCase().includes(q)&&(!c||((x.end_date>=today()||x.owner===user?.id)&&(!date||(x.start_date<=date&&x.end_date>=date)))));
+  const onlyMine=user&&$('#mine').checked;
+  const found=rows.filter(x=>(!onlyMine||x.owner===user.id||[...(x.bids||[]),...(x.inquiries||[])].some(r=>r.owner===user.id))&&(x.title+x.place+x.detail).toLowerCase().includes(q)&&(!c||((x.end_date>=today()||x.owner===user?.id)&&(!date||(x.start_date<=date&&x.end_date>=date)))));
   $('#list').innerHTML=tab==='factory'&&!user?'<p>登入後才能查看工廠名單。</p>':found.map(x=>`<article class="card"><h3>${esc(x.title)}</h3><small>${esc(x.place)}</small><p>${esc(x.detail)}</p>${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):`<p>聯絡：${esc(x.contact)}</p>`}${user&&x.owner===user.id?`<button data-del="${table}:${Number(x.id)}">刪除</button>`:''}</article>`).join('')||'<p>目前沒有資料。</p>';
 }
 async function load(){
@@ -109,7 +116,7 @@ async function load(){
 }
 function session(s){
   user=s?.user||null;
-  $('#auth').hidden=!!user;$('#who').hidden=!user;
+  $('#auth').hidden=!!user;$('#minewrap').hidden=!user;$('#who').hidden=!user;
   $('#who span').textContent=user?'已登入：'+user.email:'';
   form();load();
 }
@@ -117,6 +124,7 @@ function session(s){
 document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t||!sb)return;tab=t;rows=[];document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));form();draw();load()};
 $('#q').oninput=draw;
 $('#date').oninput=draw;
+$('#mine').onchange=draw;
 document.addEventListener('submit',async e=>{
   e.preventDefault();if(!sb)return;
   const f=e.target,v=Object.fromEntries(new FormData(f)),btn=e.submitter;
