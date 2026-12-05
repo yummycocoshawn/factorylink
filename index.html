@@ -61,6 +61,26 @@ details>form{margin-top:8px}
 #filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;margin:10px 0 0;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:8px;min-width:0}
 #filters select{display:block;width:100%;margin:2px 0 0}
 #total{grid-column:1/-1;margin:0;font-size:.9rem}
+#ftoggle{display:none}
+@media(max-width:600px){
+  main,header div{padding-left:14px;padding-right:14px}
+  header div{padding-top:18px;padding-bottom:18px}
+  header .cta,header #stats{padding:0}
+  .cta{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .cta button{min-width:0;padding:10px 12px}
+  #stats{flex-direction:column;gap:0}
+  nav{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:6px}
+  nav button{padding:8px 2px;font-size:.9rem}
+  #ftoggle{display:block;width:100%;margin-top:8px}
+  #filters{grid-template-columns:1fr 1fr}
+  #filters:not(.open){display:none}
+  #clear{grid-column:1/-1}
+  .quotes,.quotes tbody,.quotes tr,.quotes td{display:block;width:100%}
+  .quotes tr:first-child{display:none}
+  .quotes tr{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:8px 0}
+  .quotes td{display:flex;flex-wrap:wrap;gap:4px 8px;border:0;padding:2px 0}
+  .quotes td::before{content:attr(data-th);min-width:3em;color:#5b6965}
+}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -106,6 +126,7 @@ details>form{margin-top:8px}
 <button data-t="capacity">閒置產能</button>
 </nav>
 <input id="q" type="search" placeholder="搜尋，例如 CNC、鋁、台中" aria-label="搜尋" style="margin-top:12px">
+<button type="button" id="ftoggle" aria-controls="filters" aria-expanded="false">篩選與排序 ▾</button>
 <fieldset id="filters"><legend>篩選</legend>
 <label>製程<select id="proc"></select></label>
 <label>材質<select id="mat"></select></label>
@@ -192,8 +213,8 @@ function bids(x){
   const mine=x.owner===user.id;
   const list=[...(x.bids||[])].sort((p,q)=>p.price-q.price);
   const low=Math.min(...list.map(q=>q.price)),fast=Math.min(...list.map(q=>q.days)),many=list.length>1;
-  const trs=list.map(q=>`<tr><td>${esc(q.name)}${x.updated_at&&Date.parse(x.updated_at)>Date.parse(q.created_at)?'<br><mark>出價後需求有修改，請重新確認</mark>':''}</td><td>NT$ ${Number(q.price).toLocaleString()}${many&&q.price===low?' <span class="badge">最低價</span>':''}</td><td>${Number(q.days)} 天${many&&q.days===fast?' <span class="badge">最快</span>':''}</td><td>${link(q.contact)}${q.owner===user.id?`<br><button data-del="bids:${Number(q.id)}">撤回</button>`:''}</td></tr>`).join('');
-  const table=list.length?`<div class="scroll"><table><tr><th>工廠</th><th>總價</th><th>交期</th><th>聯絡</th></tr>${trs}</table></div>`:'<p><small>尚無</small></p>';
+  const trs=list.map(q=>`<tr><td data-th="工廠">${esc(q.name)}${x.updated_at&&Date.parse(x.updated_at)>Date.parse(q.created_at)?'<br><mark>出價後需求有修改，請重新確認</mark>':''}</td><td data-th="總價">NT$ ${Number(q.price).toLocaleString()}${many&&q.price===low?' <span class="badge">最低價</span>':''}</td><td data-th="交期">${Number(q.days)} 天${many&&q.days===fast?' <span class="badge">最快</span>':''}</td><td data-th="聯絡">${link(q.contact)}${q.owner===user.id?`<br><button data-del="bids:${Number(q.id)}">撤回</button>`:''}</td></tr>`).join('');
+  const table=list.length?`<div class="scroll"><table class="quotes"><tr><th>工廠</th><th>總價</th><th>交期</th><th>聯絡</th></tr>${trs}</table></div>`:'<p><small>尚無</small></p>';
   return `<strong>${mine?'收到的報價（'+list.length+'）':'我的報價'}</strong>${table}`+(mine?'':closed(x)?'<p><small>已截止，不再接受報價。</small></p>':`<details><summary>我要報價</summary><form data-demand="${Number(x.id)}">
   <input name="name" required maxlength="100" placeholder="你的工廠名稱"><input name="price" type="number" min="1" step="1" required placeholder="總價 NT$"><input name="days" type="number" min="1" step="1" required placeholder="交期天數"><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這位買家看得到）"><button type="submit">送出報價</button></form></details>`);
 }
@@ -252,7 +273,7 @@ function draw(){
   const pages=Math.max(1,Math.ceil(found.length/PER)),locked=tab==='factory'&&!user;
   const filters=JSON.stringify([tab,q,date,region,onlyFav,$('#mine').checked,single,$('#proc').value,$('#mat').value,$('#sort').value]);
   $('#total').textContent=locked?'':`符合 ${found.length} 筆`;
-  $('#filters').hidden=!!single;
+  $('#filters').hidden=$('#ftoggle').hidden=!!single;
   if(filters!==pageKey){page=1;pageKey=filters}
   page=Math.min(page,pages);
   $('#pager').hidden=locked||pages<2;
@@ -336,6 +357,7 @@ document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t||!sb)
 $('#date').oninput=draw;
 $('#mine').onchange=draw;
 $('#region').onchange=$('#proc').onchange=$('#mat').onchange=$('#sort').onchange=draw;
+$('#ftoggle').onclick=()=>{const on=$('#filters').classList.toggle('open');$('#ftoggle').setAttribute('aria-expanded',on);$('#ftoggle').textContent=on?'收合篩選 ▴':'篩選與排序 ▾'};
 $('#clear').onclick=()=>{for(const id of ['#q','#proc','#mat','#region','#sort','#date'])$(id).value='';$('#mine').checked=$('#favonly').checked=false;draw()};
 $('#pager').onclick=e=>{const step=+e.target.dataset.step;if(!step)return;page+=step;draw();$('nav').scrollIntoView()};
 $('#favonly').onchange=draw;
