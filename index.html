@@ -117,7 +117,9 @@ $('#out').onclick=()=>sb.auth.signOut();
 
 if(!window.supabase||!SUPABASE_URL||!SUPABASE_KEY){say('網站尚未完成資料庫設定。');$('#auth').hidden=true;$('#add').hidden=true}
 else{
-  sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  // ?as=名稱 讓同一瀏覽器的不同分頁各自保持登入（測試多帳號用）
+  const as=new URLSearchParams(location.search).get('as');
+  sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,as?{auth:{storageKey:'factorylink-auth-'+as}}:undefined);
   sb.auth.onAuthStateChange((_,s)=>setTimeout(()=>session(s),0));
 }
 </script>
