@@ -81,11 +81,14 @@ details>form{margin-top:8px}
   .quotes td{display:flex;flex-wrap:wrap;gap:4px 8px;border:0;padding:2px 0}
   .quotes td::before{content:attr(data-th);min-width:3em;color:#5b6965}
 }
+#signin{float:right;background:#fff;color:var(--ink);border:0;margin-left:12px}
+.tag{display:inline-block;font-size:.85rem;background:#eef2f7;border-radius:4px;padding:0 8px;margin:2px 0}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <header><div>
+<button type="button" id="signin" aria-controls="auth" aria-expanded="false" hidden>登入／註冊</button>
 <p class="brand">FactoryLink 工廠直連</p>
 <h1>讓製造需求與工廠直接連結</h1>
 <p>發布加工需求、比較報價，或找到有空檔的產能。</p>
@@ -97,7 +100,7 @@ details>form{margin-top:8px}
 </div></header>
 <main>
 <p class="note" id="msg" role="status" hidden></p>
-<form id="auth">
+<form id="auth" hidden>
 <input name="email" type="email" required placeholder="Email" autocomplete="email">
 <input name="password" type="password" required minlength="8" placeholder="密碼（至少 8 碼）" autocomplete="current-password">
 <button type="submit" value="in">登入</button><button type="submit" value="up">註冊新帳號</button>
@@ -204,6 +207,7 @@ function form(){
   <input name="title" required maxlength="100" placeholder="${d?'需要什麼（品項與數量）':'工廠名稱'}">
   <input name="place" required maxlength="50" placeholder="地區">
   <textarea name="detail" required maxlength="2000" placeholder="${d?'材質、製程、交期、預算':'可做的製程、材質、最小訂量、閒置產能'}"></textarea>
+  ${d?`<select name="process" aria-label="製程"><option value="">製程（可不選）</option>${Object.keys(PROC).map(k=>`<option>${k}</option>`).join('')}</select><select name="material" aria-label="材質"><option value="">材質（可不選）</option>${Object.keys(MAT).map(k=>`<option>${k}</option>`).join('')}</select><input name="quantity" type="number" min="1" step="1" placeholder="數量（件，可不填）"><input name="budget" type="number" min="1" step="1" placeholder="預算 NT$（可不填）">`:''}
   ${d?`<label>報價截止日（可不填）<input name="deadline" type="date" min="${today()}"></label>`:'<textarea name="equipment" maxlength="1000" placeholder="主要設備（可不填）"></textarea><input name="certs" maxlength="500" placeholder="認證與實績（可不填）">'}
   ${d?'':'<input name="contact" required maxlength="200" placeholder="聯絡方式（登入會員看得到）">'}
   <button type="submit">${d?'發布需求':'登錄工廠'}</button>`;
@@ -215,22 +219,32 @@ function bids(x){
   const low=Math.min(...list.map(q=>q.price)),fast=Math.min(...list.map(q=>q.days)),many=list.length>1;
   const trs=list.map(q=>`<tr><td data-th="工廠">${esc(q.name)}${x.updated_at&&Date.parse(x.updated_at)>Date.parse(q.created_at)?'<br><mark>出價後需求有修改，請重新確認</mark>':''}</td><td data-th="總價">NT$ ${Number(q.price).toLocaleString()}${many&&q.price===low?' <span class="badge">最低價</span>':''}</td><td data-th="交期">${Number(q.days)} 天${many&&q.days===fast?' <span class="badge">最快</span>':''}</td><td data-th="聯絡">${link(q.contact)}${q.owner===user.id?`<br><button data-del="bids:${Number(q.id)}">撤回</button>`:''}</td></tr>`).join('');
   const table=list.length?`<div class="scroll"><table class="quotes"><tr><th>工廠</th><th>總價</th><th>交期</th><th>聯絡</th></tr>${trs}</table></div>`:'<p><small>尚無</small></p>';
-  return `<strong>${mine?'收到的報價（'+list.length+'）':'我的報價'}</strong>${table}`+(mine?'':closed(x)?'<p><small>已截止，不再接受報價。</small></p>':`<details><summary>我要報價</summary><form data-demand="${Number(x.id)}">
+  return `<strong>${mine?'收到的報價（'+list.length+'）':'我的報價'}</strong>${table}`+(mine?'':ended(x)?'<p><small>此需求目前不接受報價。</small></p>':`<details><summary>我要報價</summary><form data-demand="${Number(x.id)}">
   <input name="name" required maxlength="100" placeholder="你的工廠名稱"><input name="price" type="number" min="1" step="1" required placeholder="總價 NT$"><input name="days" type="number" min="1" step="1" required placeholder="交期天數"><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這位買家看得到）"><button type="submit">送出報價</button></form></details>`);
 }
 let favs=new Set(),counts={},extra=[];
 const viewId=()=>+(location.hash.match(/^#factory-(\d+)$/)?.[1]||0);
 const closed=x=>!!x.deadline&&x.deadline<today();
+function specs(x){
+  const items=[['製程',x.process],['材質',x.material],['數量',x.quantity&&Number(x.quantity).toLocaleString()+' 件'],['預算',x.budget&&'NT$ '+Number(x.budget).toLocaleString()]].filter(i=>i[1]);
+  return items.length?`<p>${items.map(([k,v])=>`<span class="tag">${k}：${esc(v)}</span>`).join(' ')}</p>`:'';
+}
 function more(x,single){
   const star=user?`<button type="button" data-fav="${Number(x.id)}" aria-pressed="${favs.has(tab+':'+x.id)}">${favs.has(tab+':'+x.id)?'★ 已收藏':'☆ 收藏'}</button> `:'';
-  if(tab==='demand')return `<p><small>${x.deadline?'報價截止：'+esc(x.deadline):'未設截止日'}・${Number(counts[x.id]||0)} 家已報價</small></p>${star}`;
+  if(tab==='demand')return `${specs(x)}${user&&x.owner===user.id?`<label>案件狀態 <select data-status="${Number(x.id)}">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===x.status?' selected':''}>${v}</option>`).join('')}</select></label>`:''}<p><small>${x.deadline?'報價截止：'+esc(x.deadline):'未設截止日'}・${Number(counts[x.id]||0)} 家已報價</small></p>${star}`;
   if(tab!=='factory')return star;
   if(!single)return `<p><a href="#factory-${Number(x.id)}">查看介紹頁</a></p>${star}`;
   const caps=extra.map(c=>`<li>${esc(c.title)}（${esc(c.start_date)} 至 ${esc(c.end_date)}）</li>`).join('');
   return `<h4>主要設備</h4><p>${esc(x.equipment||'未填寫')}</p><h4>認證與實績（工廠自述，本站未查證）</h4><p>${esc(x.certs||'未填寫')}</p><h4>此帳號發布的可接單產能</h4><ul>${caps||'<li>目前沒有</li>'}</ul>${star}`;
 }
+const STATUS={open:'開放報價',talking:'洽談中',matched:'已媒合',done:'已完成',cancelled:'已取消'};
+const ended=x=>closed(x)||!['open','talking'].includes(x.status);
 function badge(x){
-  if(tab==='demand')return closed(x)?'<span class="badge off">已截止</span>':'<span class="badge">開放報價</span>';
+  if(tab==='demand'){
+    if(!['open','talking'].includes(x.status))return `<span class="badge off">${STATUS[x.status]}</span>`;
+    if(closed(x))return '<span class="badge off">已截止</span>';
+    return x.status==='talking'?'<span class="badge wait">洽談中</span>':'<span class="badge">開放報價</span>';
+  }
   if(tab!=='capacity')return '';
   if(x.end_date<today())return '<span class="badge off">已過期</span>';
   return x.start_date>today()?'<span class="badge wait">即將開放</span>':'<span class="badge">可接單</span>';
@@ -242,7 +256,7 @@ function regions(){
 }
 async function stats(){
   const head={count:'exact',head:true};
-  const [d,c]=await Promise.all([sb.from('demands').select('*',head).or(`deadline.is.null,deadline.gte.${today()}`),sb.from('capacities').select('*',head).gte('end_date',today())]);
+  const [d,c]=await Promise.all([sb.from('demands').select('*',head).in('status',['open','talking']).or(`deadline.is.null,deadline.gte.${today()}`),sb.from('capacities').select('*',head).gte('end_date',today())]);
   if(d.error||c.error)return;
   $('#nd').textContent=d.count;$('#nc').textContent=c.count;
   $('#stats').hidden=!d.count&&!c.count;
@@ -253,7 +267,7 @@ const MAT={'鋁':/鋁|alumin/i,'不鏽鋼':/不鏽鋼|不銹鋼/,'碳鋼／鋼�
 for(const [id,map,all] of [['#proc',PROC,'全部製程'],['#mat',MAT,'全部材質']])
   $(id).innerHTML=`<option value="">${all}</option>`+Object.keys(map).map(k=>`<option>${k}</option>`).join('');
 const matches=x=>{
-  const text=[x.title,x.detail,x.equipment].join(' ');
+  const text=[x.title,x.detail,x.equipment,x.process,x.material].join(' ');
   return [['#proc',PROC],['#mat',MAT]].every(([id,map])=>!$(id).value||map[$(id).value].test(text));
 };
 function ordered(list){
@@ -341,13 +355,17 @@ async function load(quiet){
   shown=sig;
   rows=data||[];regions();quiet?redraw():draw();stats();
 }
+function showAuth(on){
+  $('#auth').hidden=!on||!!user;
+  $('#signin').setAttribute('aria-expanded',on);
+}
 function session(s){
   // 同一位使用者的重複事件不重畫，避免清掉打到一半的內容
   if(started&&(s?.user?.id||null)===(user?.id||null))return;
   started=true;
   user=s?.user||null;
   $('#intro').open=!user;
-  $('#auth').hidden=!!user;$('#minewrap').hidden=!user;$('#favwrap').hidden=!user;$('#who').hidden=!user;
+  showAuth(false);$('#signin').hidden=!!user;$('#minewrap').hidden=!user;$('#favwrap').hidden=!user;$('#who').hidden=!user;
   $('#who span').textContent=user?'已登入：'+user.email:'';
   form();load();
   if(viewId()&&tab!=='factory')route();
@@ -367,7 +385,7 @@ addEventListener('hashchange',route);
 document.querySelector('.cta').onclick=e=>{
   const go=e.target.closest('[data-go]')?.dataset.go;if(!go||!sb)return;
   document.querySelector('[data-t=demand]').click();
-  if(!user){say('請先註冊或登入，就可以開始使用。');$('#auth').scrollIntoView({behavior:'smooth'});return}
+  if(!user){say('請先註冊或登入，就可以開始使用。');showAuth(true);$('#auth').scrollIntoView({behavior:'smooth'});return}
   if(go==='buyer')showForm(true);
   $('nav').scrollIntoView({behavior:'smooth'});
 };
@@ -387,7 +405,7 @@ document.addEventListener('submit',async e=>{
     if(!error)f.reset();
   }else{
     if(f.id==='add'){
-      if(v.deadline==='')v.deadline=null;
+      for(const k of ['deadline','quantity','budget'])if(v[k]==='')v[k]=null;
       if(v.end_date<v.start_date)error={message:'迄日不能早於起日'};
       else if(editing){
         const r=await sb.from(tables[tab]).update(v).eq('id',editing).select('id');
@@ -401,6 +419,12 @@ document.addEventListener('submit',async e=>{
   }
   if(error)say('失敗：'+error.message);
   btn.disabled=false;
+});
+document.addEventListener('change',async e=>{
+  const id=+e.target.dataset?.status;if(!id)return;
+  const {data,error}=await sb.from('demands').update({status:e.target.value}).eq('id',id).select('id');
+  if(error||!data.length)say('狀態更新失敗：'+(error?.message||'沒有權限'));
+  load();
 });
 document.addEventListener('click',async e=>{
   if(e.target.dataset.fav){
@@ -426,14 +450,15 @@ $('#forgot').onclick=async e=>{
 };
 $('#open').style.marginTop='12px';
 $('#open').onclick=()=>{const on=$('#add').hidden;if(!on&&editing)form();else showForm(on)};
+$('#signin').onclick=()=>{const on=$('#auth').hidden;showAuth(on);if(on){$('#auth').scrollIntoView({behavior:'smooth'});$('#auth').elements.email.focus({preventScroll:true})}};
 $('#out').onclick=()=>sb.auth.signOut();
 
-if(!window.supabase||!SUPABASE_URL||!SUPABASE_KEY){say('網站尚未完成資料庫設定。');$('#auth').hidden=true}
+if(!window.supabase||!SUPABASE_URL||!SUPABASE_KEY){say('網站尚未完成資料庫設定。')}
 else{
   // ?as=名稱 讓同一瀏覽器的不同分頁各自保持登入（測試多帳號用）
   const as=new URLSearchParams(location.search).get('as');
   const linkError=new URLSearchParams(location.hash.slice(1)).get('error_description');
-  if(linkError)say('連結無效或已過期，請重新申請。（'+linkError+'）');
+  if(linkError){say('連結無效或已過期，請重新申請。（'+linkError+'）');$('#auth').hidden=false}
   sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,as?{auth:{storageKey:'factorylink-auth-'+as}}:undefined);
   sb.auth.onAuthStateChange((event,s)=>setTimeout(()=>{if(event==='PASSWORD_RECOVERY')$('#reset').hidden=false;if(event==='SIGNED_OUT')$('#reset').hidden=true;session(s)},0));
 }
