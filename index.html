@@ -21,6 +21,9 @@ form{display:grid;gap:8px;background:var(--card);padding:16px;border-radius:8px;
 .card form{padding:0;margin:8px 0 0}
 small{color:#5b6965}
 #minewrap,#favwrap{display:block;margin-top:8px}
+#pager{text-align:center;margin-top:16px}
+#pager span{display:inline-block;margin:0 12px}
+button:disabled{opacity:.4;cursor:default}
 #list.single{grid-template-columns:1fr}
 input[type=checkbox]{width:auto}
 #auth{grid-template-columns:1fr 1fr 1fr}
@@ -111,6 +114,7 @@ details>form{margin-top:8px}
 <button type="button" id="open" aria-controls="add" aria-expanded="false" hidden></button>
 <form id="add" hidden></form>
 <section id="list"></section>
+<p id="pager" hidden><button type="button" data-step="-1">上一頁</button> <span></span> <button type="button" data-step="1">下一頁</button></p>
 <p><small><a href="privacy.html">隱私權政策</a></small></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -212,6 +216,8 @@ async function stats(){
   $('#nd').textContent=d.count;$('#nc').textContent=c.count;
   $('#stats').hidden=!d.count&&!c.count;
 }
+const PER=12;
+let page=1,pageKey='';
 function draw(){
   const q=$('#q').value.trim().toLowerCase(),d=tab==='demand',c=tab==='capacity',table=tables[tab],date=$('#date').value;
   const onlyMine=user&&$('#mine').checked;
@@ -219,7 +225,15 @@ function draw(){
   const single=tab==='factory'?viewId():0,onlyFav=user&&$('#favonly').checked;
   $('#back').hidden=!single;$('#list').classList.toggle('single',!!single);
   const found=rows.filter(x=>(!single||x.id===single)&&(!onlyFav||favs.has(tab+':'+x.id))&&(!region||x.place.trim()===region)&&(!onlyMine||x.owner===user.id||[...(x.bids||[]),...(x.inquiries||[])].some(r=>r.owner===user.id))&&(x.title+x.place+x.detail).toLowerCase().includes(q)&&(!c||((x.end_date>=today()||x.owner===user?.id)&&(!date||(x.start_date<=date&&x.end_date>=date)))));
-  $('#list').innerHTML=tab==='factory'&&!user?'<p>登入後才能查看工廠名單。</p>':found.map(x=>`<article class="card">${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small><p>${esc(x.detail)}</p>${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):`<p>聯絡：${link(x.contact)}</p>`}${user&&x.owner===user.id?`<button data-edit="${Number(x.id)}">編輯</button> <button data-del="${table}:${Number(x.id)}">刪除</button>`:''}</article>`).join('')||'<p>目前沒有資料。</p>';
+  const filters=JSON.stringify([tab,q,date,region,onlyFav,$('#mine').checked,single]);
+  if(filters!==pageKey){page=1;pageKey=filters}
+  const pages=Math.max(1,Math.ceil(found.length/PER)),locked=tab==='factory'&&!user;
+  page=Math.min(page,pages);
+  $('#pager').hidden=locked||pages<2;
+  $('#pager span').textContent=`第 ${page} / ${pages} 頁，共 ${found.length} 筆`;
+  $('#pager [data-step="-1"]').disabled=page===1;
+  $('#pager [data-step="1"]').disabled=page===pages;
+  $('#list').innerHTML=tab==='factory'&&!user?'<p>登入後才能查看工廠名單。</p>':found.slice((page-1)*PER,page*PER).map(x=>`<article class="card">${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small><p>${esc(x.detail)}</p>${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):`<p>聯絡：${link(x.contact)}</p>`}${user&&x.owner===user.id?`<button data-edit="${Number(x.id)}">編輯</button> <button data-del="${table}:${Number(x.id)}">刪除</button>`:''}</article>`).join('')||'<p>目前沒有資料。</p>';
 }
 // 新回應提示：已讀時間只記在這台瀏覽器
 let latest='';
@@ -299,6 +313,7 @@ $('#q').oninput=()=>{markChips();draw()};
 $('#date').oninput=draw;
 $('#mine').onchange=draw;
 $('#region').onchange=draw;
+$('#pager').onclick=e=>{const step=+e.target.dataset.step;if(!step)return;page+=step;draw();$('nav').scrollIntoView()};
 $('#favonly').onchange=draw;
 const route=()=>{if(!sb)return;if(viewId()&&tab!=='factory')document.querySelector('[data-t=factory]').click();else load()};
 addEventListener('hashchange',route);
