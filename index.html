@@ -254,7 +254,8 @@ function more(x,single){
   if(tab==='demand')return `${specs(x)}${user&&x.owner===user.id?`<label>案件狀態 <select data-status="${Number(x.id)}">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===x.status?' selected':''}>${v}</option>`).join('')}</select></label>`:''}<p><small>${x.deadline?'報價截止：'+esc(x.deadline):'未設截止日'}・${Number(counts[x.id]||0)} 家已報價</small></p>${star}`;
   if(tab!=='factory')return star;
   if(!single)return `<p><a href="#factory-${Number(x.id)}">查看介紹頁</a></p>${star}`;
-  const caps=extra.map(c=>`<li>${esc(c.title)}（${esc(c.start_date)} 至 ${esc(c.end_date)}）</li>`).join('');
+  const li=extra.map(c=>`<li>${esc(c.title)}（${esc(c.start_date)} 至 ${esc(c.end_date)}）</li>`);
+  const caps=li.slice(0,5).join('')+(li.length>5?`<li><details><summary>還有 ${li.length-5} 筆</summary><ul>${li.slice(5).join('')}</ul></details></li>`:'');
   return `<h4>主要設備</h4><p>${esc(x.equipment||'未填寫')}</p><h4>認證與實績（工廠自述，本站未查證）</h4><p>${esc(x.certs||'未填寫')}</p><h4>此帳號發布的可接單產能</h4><ul>${caps||'<li>目前沒有</li>'}</ul>${gallery(x)}${verifyBox(x)}${star}`;
 }
 const STATUS={open:'開放報價',talking:'洽談中',matched:'已媒合',done:'已完成',cancelled:'已取消'};
