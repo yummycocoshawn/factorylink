@@ -122,7 +122,7 @@ function form(){
 function bids(x){
   if(!user)return '<p><small>登入後即可報價。</small></p>';
   const mine=x.owner===user.id;
-  const items=[...(x.bids||[])].sort((a,b)=>a.price-b.price).map(b=>`<li>${esc(b.name)}：NT$ ${Number(b.price).toLocaleString()}，${Number(b.days)} 天，聯絡：${esc(b.contact)}${b.owner===user.id?` <button data-del="bids:${Number(b.id)}">撤回</button>`:''}</li>`).join('');
+  const items=[...(x.bids||[])].sort((a,b)=>a.price-b.price).map(b=>`<li>${esc(b.name)}：NT$ ${Number(b.price).toLocaleString()}，${Number(b.days)} 天，聯絡：${esc(b.contact)}${x.updated_at&&Date.parse(x.updated_at)>Date.parse(b.created_at)?' <mark>出價後需求有修改，請重新確認</mark>':''}${b.owner===user.id?` <button data-del="bids:${Number(b.id)}">撤回</button>`:''}</li>`).join('');
   return `<strong>${mine?'收到的報價':'我的報價'}</strong><ul>${items||'<li>尚無</li>'}</ul>`+(mine?'':`<form data-demand="${Number(x.id)}">
   <input name="name" required maxlength="100" placeholder="你的工廠名稱"><input name="price" type="number" min="1" step="1" required placeholder="總價 NT$"><input name="days" type="number" min="1" step="1" required placeholder="交期天數"><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這位買家看得到）"><button type="submit">送出報價</button></form>`);
 }
@@ -130,7 +130,7 @@ function draw(){
   const q=$('#q').value.trim().toLowerCase(),d=tab==='demand',c=tab==='capacity',table=tables[tab],date=$('#date').value;
   const onlyMine=user&&$('#mine').checked;
   const found=rows.filter(x=>(!onlyMine||x.owner===user.id||[...(x.bids||[]),...(x.inquiries||[])].some(r=>r.owner===user.id))&&(x.title+x.place+x.detail).toLowerCase().includes(q)&&(!c||((x.end_date>=today()||x.owner===user?.id)&&(!date||(x.start_date<=date&&x.end_date>=date)))));
-  $('#list').innerHTML=tab==='factory'&&!user?'<p>登入後才能查看工廠名單。</p>':found.map(x=>`<article class="card"><h3>${esc(x.title)}</h3><small>${esc(x.place)}</small><p>${esc(x.detail)}</p>${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):`<p>聯絡：${esc(x.contact)}</p>`}${user&&x.owner===user.id?`<button data-edit="${Number(x.id)}">編輯</button> <button data-del="${table}:${Number(x.id)}">刪除</button>`:''}</article>`).join('')||'<p>目前沒有資料。</p>';
+  $('#list').innerHTML=tab==='factory'&&!user?'<p>登入後才能查看工廠名單。</p>':found.map(x=>`<article class="card"><h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small><p>${esc(x.detail)}</p>${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):`<p>聯絡：${esc(x.contact)}</p>`}${user&&x.owner===user.id?`<button data-edit="${Number(x.id)}">編輯</button> <button data-del="${table}:${Number(x.id)}">刪除</button>`:''}</article>`).join('')||'<p>目前沒有資料。</p>';
 }
 // 新回應提示：已讀時間只記在這台瀏覽器
 let latest='';
