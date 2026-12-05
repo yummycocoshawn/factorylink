@@ -83,6 +83,8 @@ details>form{margin-top:8px}
 }
 #signin{float:right;background:#fff;color:var(--ink);border:0;margin-left:12px}
 .tag{display:inline-block;font-size:.85rem;background:#eef2f7;border-radius:4px;padding:0 8px;margin:2px 0}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.photos figure{margin:0}.photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -222,7 +224,25 @@ function bids(x){
   return `<strong>${mine?'收到的報價（'+list.length+'）':'我的報價'}</strong>${table}`+(mine?'':ended(x)?'<p><small>此需求目前不接受報價。</small></p>':`<details><summary>我要報價</summary><form data-demand="${Number(x.id)}">
   <input name="name" required maxlength="100" placeholder="你的工廠名稱"><input name="price" type="number" min="1" step="1" required placeholder="總價 NT$"><input name="days" type="number" min="1" step="1" required placeholder="交期天數"><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這位買家看得到）"><button type="submit">送出報價</button></form></details>`);
 }
-let favs=new Set(),counts={},extra=[];
+let favs=new Set(),counts={},extra=[],photos=[],applied=false;
+const bucket=()=>sb.storage.from('factory-photos');
+function gallery(x){
+  const mine=user&&x.owner===user.id,dir=`${x.owner}/${x.id}`;
+  const pics=photos.map(n=>`<figure><img src="${esc(bucket().getPublicUrl(dir+'/'+n).data.publicUrl)}" alt="${esc(x.title)} 的照片" loading="lazy">${mine?`<button type="button" data-photo="${esc(dir+'/'+n)}">刪除照片</button>`:''}</figure>`).join('');
+  return `<h4>工廠照片</h4>${pics?`<div class="photos">${pics}</div>`:'<p>尚無照片</p>'}${mine&&photos.length<5?`<label>上傳照片（最多 5 張，任何人都看得到，請勿拍到圖面、客戶資料或人臉）<input type="file" accept="image/*" data-upload="${esc(dir)}"></label>`:''}`;
+}
+function verifyBox(x){
+  if(!user||x.owner!==user.id||x.verified)return '';
+  if(applied)return '<p><small>驗證申請已送出，等待管理者審核。</small></p>';
+  return `<details><summary>申請身分驗證</summary><form data-verify="${Number(x.id)}"><input name="company" required maxlength="100" placeholder="登記公司或商號名稱"><input name="tax_id" required pattern="[0-9]{8}" inputmode="numeric" placeholder="統一編號（8 碼，只有你和管理者看得到）"><button type="submit">送出申請</button></form></details>`;
+}
+// 重新編碼成 JPEG：縮小檔案，並移除照片內的拍攝位置等資訊
+async function shrink(file){
+  const img=await createImageBitmap(file),r=Math.min(1,1600/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);
+  return new Promise(ok=>c.toBlob(ok,'image/jpeg',0.85));
+}
 const viewId=()=>+(location.hash.match(/^#factory-(\d+)$/)?.[1]||0);
 const closed=x=>!!x.deadline&&x.deadline<today();
 function specs(x){
@@ -235,7 +255,7 @@ function more(x,single){
   if(tab!=='factory')return star;
   if(!single)return `<p><a href="#factory-${Number(x.id)}">查看介紹頁</a></p>${star}`;
   const caps=extra.map(c=>`<li>${esc(c.title)}（${esc(c.start_date)} 至 ${esc(c.end_date)}）</li>`).join('');
-  return `<h4>主要設備</h4><p>${esc(x.equipment||'未填寫')}</p><h4>認證與實績（工廠自述，本站未查證）</h4><p>${esc(x.certs||'未填寫')}</p><h4>此帳號發布的可接單產能</h4><ul>${caps||'<li>目前沒有</li>'}</ul>${star}`;
+  return `<h4>主要設備</h4><p>${esc(x.equipment||'未填寫')}</p><h4>認證與實績（工廠自述，本站未查證）</h4><p>${esc(x.certs||'未填寫')}</p><h4>此帳號發布的可接單產能</h4><ul>${caps||'<li>目前沒有</li>'}</ul>${gallery(x)}${verifyBox(x)}${star}`;
 }
 const STATUS={open:'開放報價',talking:'洽談中',matched:'已媒合',done:'已完成',cancelled:'已取消'};
 const ended=x=>closed(x)||!['open','talking'].includes(x.status);
@@ -245,6 +265,7 @@ function badge(x){
     if(closed(x))return '<span class="badge off">已截止</span>';
     return x.status==='talking'?'<span class="badge wait">洽談中</span>':'<span class="badge">開放報價</span>';
   }
+  if(tab==='factory')return x.verified?'<span class="badge">已驗證</span>':'';
   if(tab!=='capacity')return '';
   if(x.end_date<today())return '<span class="badge off">已過期</span>';
   return x.start_date>today()?'<span class="badge wait">即將開放</span>':'<span class="badge">可接單</span>';
@@ -284,7 +305,7 @@ function draw(){
   const single=tab==='factory'?viewId():0,onlyFav=user&&$('#favonly').checked;
   $('#back').hidden=!single;$('#list').classList.toggle('single',!!single);
   const found=ordered(rows.filter(x=>matches(x)&&(!single||x.id===single)&&(!onlyFav||favs.has(tab+':'+x.id))&&(!region||x.place.trim()===region)&&(!onlyMine||x.owner===user.id||[...(x.bids||[]),...(x.inquiries||[])].some(r=>r.owner===user.id))&&(x.title+x.place+x.detail).toLowerCase().includes(q)&&(!c||((x.end_date>=today()||x.owner===user?.id)&&(!date||(x.start_date<=date&&x.end_date>=date))))));
-  const pages=Math.max(1,Math.ceil(found.length/PER)),locked=tab==='factory'&&!user;
+  const pages=Math.max(1,Math.ceil(found.length/PER)),locked=false;
   const filters=JSON.stringify([tab,q,date,region,onlyFav,$('#mine').checked,single,$('#proc').value,$('#mat').value,$('#sort').value]);
   $('#total').textContent=locked?'':`符合 ${found.length} 筆`;
   $('#filters').hidden=$('#ftoggle').hidden=!!single;
@@ -294,7 +315,7 @@ function draw(){
   $('#pager span').textContent=`第 ${page} / ${pages} 頁，共 ${found.length} 筆`;
   $('#pager [data-step="-1"]').disabled=page===1;
   $('#pager [data-step="1"]').disabled=page===pages;
-  $('#list').innerHTML=tab==='factory'&&!user?'<p>登入後才能查看工廠名單。</p>':found.slice((page-1)*PER,page*PER).map(x=>`<article class="card">${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small><p>${esc(x.detail)}</p>${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):`<p>聯絡：${link(x.contact)}</p>`}${user&&x.owner===user.id?`<button data-edit="${Number(x.id)}">編輯</button> <button data-del="${table}:${Number(x.id)}">刪除</button>`:''}</article>`).join('')||'<p>目前沒有資料。</p>';
+  $('#list').innerHTML=found.slice((page-1)*PER,page*PER).map(x=>`<article class="card">${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small><p>${esc(x.detail)}</p>${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):user?`<p>聯絡：${link(x.contact)}</p>`:'<p><small>登入後可查看聯絡方式。</small></p>'}${user&&x.owner===user.id?`<button data-edit="${Number(x.id)}">編輯</button> <button data-del="${table}:${Number(x.id)}">刪除</button>`:''}</article>`).join('')||'<p>目前沒有資料。</p>';
 }
 // 新回應提示：已讀時間只記在這台瀏覽器
 let latest='';
@@ -340,17 +361,20 @@ async function load(quiet){
   news();
   const n=++seq,t=tab,child={demand:'bids',capacity:'inquiries'}[t];
   let data=[],error=null;
-  if(t!=='factory'||user)({data,error}=await sb.from(tables[t]).select(child&&user?`*,${child}(*)`:'*').order('created_at',{ascending:false}));
+  ({data,error}=await sb.from(tables[t]).select(child&&user?`*,${child}(*)`:t==='factory'&&!user?'id,owner,title,place,detail,equipment,certs,verified,created_at':'*').order('created_at',{ascending:false}));
   if(n!==seq)return;
   if(error){if(!quiet)say('讀取失敗：'+error.message);if(quiet)return}
   const [f,c]=await Promise.all([user?sb.from('favorites').select('kind,item_id'):{data:[]},sb.rpc('bid_counts')]);
   const one=t==='factory'&&(data||[]).find(x=>x.id===viewId());
   const caps=one?await sb.from('capacities').select('*').eq('owner',one.owner).gte('end_date',today()):{data:[]};
+  const pics=one?(await bucket().list(`${one.owner}/${one.id}`,{sortBy:{column:'name',order:'asc'}})).data||[]:[];
+  const asked=!!(one&&user&&one.owner===user.id&&(await sb.from('factory_verifications').select('factory_id').eq('factory_id',one.id)).data?.length);
   if(n!==seq)return;
   favs=new Set((f.data||[]).map(r=>r.kind+':'+r.item_id));
   counts=Object.fromEntries((c.data||[]).map(r=>[r.demand_id,r.factories]));
   extra=caps.data||[];
-  const sig=JSON.stringify([t,data,c.data,f.data,caps.data,user?.id,today()]);
+  photos=pics.map(p=>p.name);applied=asked;
+  const sig=JSON.stringify([t,data,c.data,f.data,caps.data,pics,asked,user?.id,today()]);
   if(quiet&&sig===shown)return;
   shown=sig;
   rows=data||[];regions();quiet?redraw():draw();stats();
@@ -404,7 +428,8 @@ document.addEventListener('submit',async e=>{
     }else ({error}=await sb.auth.signInWithPassword(v));
     if(!error)f.reset();
   }else{
-    if(f.id==='add'){
+    if(f.dataset.verify)({error}=await sb.from('factory_verifications').insert({...v,factory_id:+f.dataset.verify}));
+    else if(f.id==='add'){
       for(const k of ['deadline','quantity','budget'])if(v[k]==='')v[k]=null;
       if(v.end_date<v.start_date)error={message:'迄日不能早於起日'};
       else if(editing){
@@ -421,12 +446,26 @@ document.addEventListener('submit',async e=>{
   btn.disabled=false;
 });
 document.addEventListener('change',async e=>{
+  const dir=e.target.dataset?.upload,file=e.target.files?.[0];
+  if(dir&&file){
+    e.target.disabled=true;say('照片上傳中…');
+    try{
+      const {error}=await bucket().upload(`${dir}/${Date.now()}.jpg`,await shrink(file),{contentType:'image/jpeg'});
+      say(error?'上傳失敗：'+error.message:'');
+    }catch{say('上傳失敗：無法讀取這個圖片檔。')}
+    e.target.disabled=false;e.target.value='';load();return;
+  }
   const id=+e.target.dataset?.status;if(!id)return;
   const {data,error}=await sb.from('demands').update({status:e.target.value}).eq('id',id).select('id');
   if(error||!data.length)say('狀態更新失敗：'+(error?.message||'沒有權限'));
   load();
 });
 document.addEventListener('click',async e=>{
+  if(e.target.dataset.photo){
+    if(!confirm('確定要刪除這張照片？'))return;
+    const {error}=await bucket().remove([e.target.dataset.photo]);
+    if(error)say('刪除失敗：'+error.message);load();return;
+  }
   if(e.target.dataset.fav){
     const id=+e.target.dataset.fav,kind=tab,on=favs.has(kind+':'+id);
     const {error}=on?await sb.from('favorites').delete().eq('kind',kind).eq('item_id',id):await sb.from('favorites').insert({kind,item_id:id});
