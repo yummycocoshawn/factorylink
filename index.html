@@ -43,6 +43,7 @@ summary{cursor:pointer}
 <input name="password" type="password" required minlength="8" placeholder="密碼（至少 8 碼）" autocomplete="current-password">
 <button type="submit" value="in">登入</button><button type="submit" value="up">註冊新帳號</button>
 <button type="button" id="forgot">忘記密碼</button>
+<small style="grid-column:1/-1">註冊即表示你已閱讀<a href="privacy.html" target="_blank">隱私權政策</a>。</small>
 </form>
 <form id="reset" hidden>
 <strong>設定新密碼</strong>
@@ -71,6 +72,7 @@ summary{cursor:pointer}
 <label id="when" hidden>我需要的日期（可不填）<input id="date" type="date"></label>
 <form id="add"></form>
 <section id="list"></section>
+<p><small><a href="privacy.html">隱私權政策</a></small></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
