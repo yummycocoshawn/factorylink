@@ -29,21 +29,14 @@ input[type=checkbox]{width:auto}
 .steps h2{font-size:1.05rem;margin:0}
 summary{cursor:pointer}
 @media(max-width:600px){.steps{grid-template-columns:1fr}}
+#chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#chips button{padding:2px 12px;border-radius:99px}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <header><div><h1>FactoryLink 工廠直連</h1><p>買家找得到工廠，工廠也找得到買家。</p></div></header>
 <main>
-<details id="intro" class="card" open>
-<summary><strong>第一次使用？看這裡</strong></summary>
-<p>FactoryLink 讓需要加工的買家和能接單的工廠直接找到彼此。</p>
-<div class="steps">
-<div><h2>我是買家</h2><ol><li>註冊並登入</li><li>在「買家需求與競價」發布需求，等工廠報價</li><li>或到「找工廠」「閒置產能」主動聯絡</li></ol></div>
-<div><h2>我是工廠</h2><ol><li>註冊並登入</li><li>在「找工廠」登錄工廠資料</li><li>對買家需求報價，或發布閒置產能</li></ol></div>
-</div>
-<p><small>需求與閒置產能任何人都看得到；報價與洽詢只有雙方看得到。本站不經手款項，也尚未驗證會員身分，交易前請自行確認對方。</small></p>
-</details>
 <p class="note" id="msg" role="status" hidden></p>
 <form id="auth">
 <input name="email" type="email" required placeholder="Email" autocomplete="email">
@@ -56,6 +49,15 @@ summary{cursor:pointer}
 <input name="password" type="password" required minlength="8" placeholder="新密碼（至少 8 碼）" autocomplete="new-password">
 <button type="submit">儲存新密碼</button>
 </form>
+<details id="intro" class="card" open>
+<summary><strong>第一次使用？看這裡</strong></summary>
+<p>FactoryLink 讓需要加工的買家和能接單的工廠直接找到彼此。</p>
+<div class="steps">
+<div><h2>我是買家</h2><ol><li>註冊並登入</li><li>在「買家需求與競價」發布需求，等工廠報價</li><li>或到「找工廠」「閒置產能」主動聯絡</li></ol></div>
+<div><h2>我是工廠</h2><ol><li>註冊並登入</li><li>在「找工廠」登錄工廠資料</li><li>對買家需求報價，或發布閒置產能</li></ol></div>
+</div>
+<p><small>需求與閒置產能任何人都看得到；報價與洽詢只有雙方看得到。本站不經手款項，也尚未驗證會員身分，交易前請自行確認對方。</small></p>
+</details>
 <p id="who" hidden><span></span> <button id="out">登出</button></p>
 <p class="note" id="news" role="status" hidden><span></span> <button id="read">標示為已讀</button></p>
 <nav>
@@ -64,6 +66,7 @@ summary{cursor:pointer}
 <button data-t="capacity">閒置產能</button>
 </nav>
 <input id="q" type="search" placeholder="搜尋，例如 CNC、鋁、台中" aria-label="搜尋" style="margin-top:12px">
+<div id="chips" aria-label="常用關鍵字"><button type="button" data-k="CNC" aria-pressed="false">CNC</button><button type="button" data-k="射出" aria-pressed="false">射出</button><button type="button" data-k="鈑金" aria-pressed="false">鈑金</button><button type="button" data-k="模具" aria-pressed="false">模具</button><button type="button" data-k="3D 列印" aria-pressed="false">3D 列印</button><button type="button" data-k="鋁" aria-pressed="false">鋁</button><button type="button" data-k="不鏽鋼" aria-pressed="false">不鏽鋼</button><button type="button" data-k="塑膠" aria-pressed="false">塑膠</button></div>
 <label id="minewrap" hidden><input id="mine" type="checkbox"> 只看與我有關的（我發布、報價或洽詢過的）</label>
 <label id="when" hidden>我需要的日期（可不填）<input id="date" type="date"></label>
 <form id="add"></form>
@@ -169,7 +172,9 @@ function session(s){
 }
 
 document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t||!sb)return;tab=t;rows=[];document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));form();draw();load()};
-$('#q').oninput=draw;
+const markChips=()=>document.querySelectorAll('#chips button').forEach(b=>{const on=b.dataset.k===$('#q').value;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+$('#chips').onclick=e=>{const k=e.target.dataset.k;if(!k||!sb)return;$('#q').value=$('#q').value===k?'':k;markChips();draw()};
+$('#q').oninput=()=>{markChips();draw()};
 $('#date').oninput=draw;
 $('#mine').onchange=draw;
 document.addEventListener('submit',async e=>{
