@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FactoryLink 工廠直連平台</title>
+<style>
+:root{--ink:#17212b;--bg:#f4f6f5;--card:#fff;--line:#d5dcda;--accent:#0f6e63}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+main,header div{max-width:960px;margin:auto;padding:20px}
+header{background:var(--ink);color:#fff}
+h1{margin:0}
+.note{background:#fff4cf;padding:8px 12px;border-radius:6px}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;padding:8px 16px;border:1px solid var(--accent);background:var(--card);color:var(--accent);border-radius:6px;cursor:pointer}
+button.on,button[type=submit]{background:var(--accent);color:#fff}
+input,textarea{font:inherit;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px}
+form{display:grid;gap:8px;background:var(--card);padding:16px;border-radius:8px;margin:16px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin:12px 0}
+.card form{padding:0;margin:8px 0 0}
+small{color:#5b6965}
+</style>
+</head>
+<body>
+<header><div><h1>FactoryLink 工廠直連</h1><p>買家找得到工廠，工廠也找得到買家。</p></div></header>
+<main>
+<p class="note">展示版：資料只存在你自己的瀏覽器，其他人看不到，也不會真的送出。內建項目皆為虛構範例。</p>
+<nav>
+<button data-t="demand" class="on">買家需求與競價</button>
+<button data-t="factory">找工廠</button>
+</nav>
+<input id="q" type="search" placeholder="搜尋，例如 CNC、鋁、台中" aria-label="搜尋" style="margin-top:12px">
+<form id="add"></form>
+<section id="list"></section>
+</main>
+<script>
+const KEY='factorylink-v1';
+const seed={demand:[{title:'範例：鋁合金支架 500 件',place:'台中',detail:'CNC 加工，6061 鋁，陽極處理，需 30 天交貨',bids:[]}],
+factory:[{title:'範例：甲精密加工廠',place:'台中',detail:'CNC 車銑、鋁與不鏽鋼，最小訂量 50'}]};
+let data;try{data=JSON.parse(localStorage.getItem(KEY))}catch{}
+data=data||seed;
+let tab='demand';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const save=()=>localStorage.setItem(KEY,JSON.stringify(data));
+function form(){
+  const d=tab==='demand';
+  $('#add').innerHTML=`<strong>${d?'發布採購需求':'登錄工廠'}</strong>
+  <input name="title" required placeholder="${d?'需要什麼（品項與數量）':'工廠名稱'}">
+  <input name="place" required placeholder="地區">
+  <textarea name="detail" required placeholder="${d?'材質、製程、交期、預算':'可做的製程、材質、最小訂量、閒置產能'}"></textarea>
+  <button type="submit">${d?'發布需求':'登錄工廠'}</button>`;
+}
+function list(){
+  const q=$('#q').value.trim().toLowerCase();
+  const rows=data[tab].map((x,i)=>[x,i]).filter(([x])=>(x.title+x.place+x.detail).toLowerCase().includes(q));
+  $('#list').innerHTML=rows.map(([x,i])=>`<article class="card"><h3>${esc(x.title)}</h3><small>${esc(x.place)}</small><p>${esc(x.detail)}</p>${tab==='demand'?`
+  <strong>報價（${x.bids.length}）</strong><ul>${[...x.bids].sort((a,b)=>a.price-b.price).map(b=>`<li>${esc(b.name)}：NT$ ${b.price.toLocaleString()}，${b.days} 天</li>`).join('')}</ul>
+  <form data-i="${i}"><input name="name" required placeholder="你的工廠名稱"><input name="price" type="number" min="1" required placeholder="總價 NT$"><input name="days" type="number" min="1" required placeholder="交期天數"><button type="submit">送出報價</button></form>`:''}</article>`).join('')||'<p>沒有符合的結果。</p>';
+}
+document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t)return;tab=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));form();list()};
+$('#q').oninput=list;
+document.addEventListener('submit',e=>{
+  e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f));
+  if(f.id==='add'){data[tab].unshift(tab==='demand'?{...v,bids:[]}:v);f.reset()}
+  else data.demand[f.dataset.i].bids.push({name:v.name,price:+v.price,days:+v.days});
+  save();list();
+});
+form();list();
+</script>
+</body>
+</html>
