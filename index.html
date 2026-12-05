@@ -42,8 +42,10 @@ small{color:#5b6965}
 <nav>
 <button data-t="demand" class="on">買家需求與競價</button>
 <button data-t="factory">找工廠</button>
+<button data-t="capacity">閒置產能</button>
 </nav>
 <input id="q" type="search" placeholder="搜尋，例如 CNC、鋁、台中" aria-label="搜尋" style="margin-top:12px">
+<label id="when" hidden>我需要的日期（可不填）<input id="date" type="date"></label>
 <form id="add"></form>
 <section id="list"></section>
 </main>
@@ -55,9 +57,29 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const say=t=>{$('#msg').textContent=t;$('#msg').hidden=!t};
 let sb,user=null,tab='demand',rows=[],seq=0;
 
+const today=()=>new Date().toLocaleDateString('sv');
+const tables={demand:'demands',factory:'factories',capacity:'capacities'};
+function inquiries(x){
+  if(!user)return '<p><small>登入後即可洽詢。</small></p>';
+  const mine=x.owner===user.id;
+  const items=(x.inquiries||[]).map(i=>`<li>${esc(i.name)}：${esc(i.message)}（聯絡：${esc(i.contact)}）${i.owner===user.id?` <button data-del="inquiries:${Number(i.id)}">撤回</button>`:''}</li>`).join('');
+  return `<strong>${mine?'收到的洽詢':'我的洽詢'}</strong><ul>${items||'<li>尚無</li>'}</ul>`+(mine?'':`<form data-capacity="${Number(x.id)}">
+  <input name="name" required maxlength="100" placeholder="你的公司或姓名"><textarea name="message" required maxlength="1000" placeholder="想做什麼、數量、希望時間"></textarea><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這間工廠看得到）"><button type="submit">送出洽詢</button></form>`);
+}
 function form(){
   const d=tab==='demand';
+  $('#when').hidden=tab!=='capacity';
   $('#add').hidden=!user;
+  if(tab==='capacity'){
+    $('#add').innerHTML=`<strong>發布閒置產能</strong>
+    <input name="title" required maxlength="100" placeholder="機台或製程，例如 CNC 五軸加工">
+    <input name="place" required maxlength="50" placeholder="地區">
+    <textarea name="detail" required maxlength="2000" placeholder="可用時數或數量、材質、最小訂量、參考價格"></textarea>
+    <label>可接單起日<input name="start_date" type="date" required min="${today()}"></label>
+    <label>可接單迄日<input name="end_date" type="date" required min="${today()}"></label>
+    <button type="submit">發布產能</button>`;
+    return;
+  }
   $('#add').innerHTML=`<strong>${d?'發布採購需求':'登錄工廠'}</strong>
   <input name="title" required maxlength="100" placeholder="${d?'需要什麼（品項與數量）':'工廠名稱'}">
   <input name="place" required maxlength="50" placeholder="地區">
@@ -73,14 +95,14 @@ function bids(x){
   <input name="name" required maxlength="100" placeholder="你的工廠名稱"><input name="price" type="number" min="1" step="1" required placeholder="總價 NT$"><input name="days" type="number" min="1" step="1" required placeholder="交期天數"><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這位買家看得到）"><button type="submit">送出報價</button></form>`);
 }
 function draw(){
-  const q=$('#q').value.trim().toLowerCase(),d=tab==='demand',table=d?'demands':'factories';
-  const found=rows.filter(x=>(x.title+x.place+x.detail).toLowerCase().includes(q));
-  $('#list').innerHTML=!d&&!user?'<p>登入後才能查看工廠名單。</p>':found.map(x=>`<article class="card"><h3>${esc(x.title)}</h3><small>${esc(x.place)}</small><p>${esc(x.detail)}</p>${d?bids(x):`<p>聯絡：${esc(x.contact)}</p>`}${user&&x.owner===user.id?`<button data-del="${table}:${Number(x.id)}">刪除</button>`:''}</article>`).join('')||'<p>目前沒有資料。</p>';
+  const q=$('#q').value.trim().toLowerCase(),d=tab==='demand',c=tab==='capacity',table=tables[tab],date=$('#date').value;
+  const found=rows.filter(x=>(x.title+x.place+x.detail).toLowerCase().includes(q)&&(!c||((x.end_date>=today()||x.owner===user?.id)&&(!date||(x.start_date<=date&&x.end_date>=date)))));
+  $('#list').innerHTML=tab==='factory'&&!user?'<p>登入後才能查看工廠名單。</p>':found.map(x=>`<article class="card"><h3>${esc(x.title)}</h3><small>${esc(x.place)}</small><p>${esc(x.detail)}</p>${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):`<p>聯絡：${esc(x.contact)}</p>`}${user&&x.owner===user.id?`<button data-del="${table}:${Number(x.id)}">刪除</button>`:''}</article>`).join('')||'<p>目前沒有資料。</p>';
 }
 async function load(){
-  const n=++seq,d=tab==='demand';
+  const n=++seq,t=tab,child={demand:'bids',capacity:'inquiries'}[t];
   let data=[],error=null;
-  if(d||user)({data,error}=await sb.from(d?'demands':'factories').select(d&&user?'*,bids(*)':'*').order('created_at',{ascending:false}));
+  if(t!=='factory'||user)({data,error}=await sb.from(tables[t]).select(child&&user?`*,${child}(*)`:'*').order('created_at',{ascending:false}));
   if(n!==seq)return;
   if(error)say('讀取失敗：'+error.message);
   rows=data||[];draw();
@@ -94,6 +116,7 @@ function session(s){
 
 document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t||!sb)return;tab=t;rows=[];document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));form();draw();load()};
 $('#q').oninput=draw;
+$('#date').oninput=draw;
 document.addEventListener('submit',async e=>{
   e.preventDefault();if(!sb)return;
   const f=e.target,v=Object.fromEntries(new FormData(f)),btn=e.submitter;
@@ -109,7 +132,11 @@ document.addEventListener('submit',async e=>{
     }else ({error}=await sb.auth.signInWithPassword(v));
     if(!error)f.reset();
   }else{
-    if(f.id==='add')({error}=await sb.from(tab==='demand'?'demands':'factories').insert(v));
+    if(f.id==='add'){
+      if(v.end_date<v.start_date)error={message:'迄日不能早於起日'};
+      else ({error}=await sb.from(tables[tab]).insert(v));
+    }
+    else if(f.dataset.capacity)({error}=await sb.from('inquiries').insert({...v,capacity_id:+f.dataset.capacity}));
     else ({error}=await sb.from('bids').insert({...v,demand_id:+f.dataset.demand}));
     if(!error){f.reset();await load()}
   }
