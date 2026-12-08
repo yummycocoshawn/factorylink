@@ -126,12 +126,86 @@ dialog li{margin:6px 0}
 .stars{color:#b36b00;white-space:nowrap}
 #dlg.wide{width:min(820px,calc(100% - 24px))}
 #dbody table{min-width:420px}
+
+/* 版面改版 */
+body{background:#f2f3f5}
+#top{position:sticky;top:0;z-index:16;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 6px #0000000d}
+#top .bar{max-width:1200px;margin:auto;padding:10px 20px;display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center}
+#top .brand{font-size:1.25rem;font-weight:800;color:var(--ink);text-decoration:none;white-space:nowrap}
+#top .brand b{color:var(--cta)}#top .brand span{font-size:.85rem;font-weight:600;color:#5b6965}
+#q{border:2px solid var(--accent);border-radius:99px;padding:8px 18px;min-width:0;margin:0}
+#signin{float:none;margin:0;background:var(--accent);color:#fff;border-radius:99px;white-space:nowrap}
+#who{margin:0;display:flex;gap:8px;align-items:center;font-size:.85rem}
+#who span{max-width:190px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#5b6965}
+#who button{padding:4px 12px;white-space:nowrap}
+#hero{background:linear-gradient(135deg,#0d2038,#1d4e89);color:#fff}
+#hero>div{max-width:1200px;margin:auto;padding:24px 20px}
+#hero h1{font-size:clamp(1.4rem,3.5vw,2rem)}
+#hero p{margin:4px 0}
+#hero #stats{margin-top:10px!important}
+main{max-width:1200px;padding-top:12px}
+nav{gap:0;border-bottom:2px solid var(--line);flex-wrap:nowrap;scroll-margin-top:70px}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:#4a5560;margin-bottom:-2px;padding:10px 20px;font-weight:600}
+nav button.on{background:none;color:var(--accent);border-bottom-color:var(--cta)}
+#auth,#reset,#add{scroll-margin-top:80px;border:1px solid var(--line)}
+#chips button{background:#fff}
+#chips button.on{background:var(--accent);color:#fff}
+#layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start;margin-top:8px}
+#layout.one{grid-template-columns:minmax(0,1fr)}#layout.one>aside,#layout.one #toolbar #total,#layout.one #sortwrap{display:none}
+#filters{display:flex;flex-direction:column;align-items:stretch;gap:12px;margin:0;padding:12px 14px}
+#filters label{display:block;font-size:.9rem;margin:0}
+#filters label.check{display:flex;gap:8px;align-items:center}
+#toolbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+#total{margin:0;flex:1;font-size:.9rem;color:#5b6965}
+#sortwrap{font-size:.9rem}#sortwrap select{margin:0}
+#open{background:var(--cta);border-color:var(--cta);color:#fff;font-weight:700}
+#back{margin:0 0 8px}
+#cmpbar{top:66px}
+#list{grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
+#list .card{border-top:1px solid var(--line);border-radius:10px;padding:14px;transition:box-shadow .15s}
+#list .card:hover{box-shadow:0 4px 18px #00000014}
+#list h3{font-size:1.05rem;line-height:1.4}
+#list .card p{margin:8px 0}
+#list .card button{padding:5px 12px;font-size:.9rem}
+.desc.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+button.link{border:0;background:none;padding:0;text-decoration:underline}
+.fold{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.fold>summary{font-weight:600;color:var(--accent)}
+details.act{margin-top:10px}
+details.act>summary{list-style:none;text-align:center;background:var(--cta);color:#fff;border-radius:6px;padding:7px;font-weight:700}
+details.act>summary::-webkit-details-marker{display:none}
+details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(--cta)}
+.owner{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.owner button[data-del]{margin:0}
+#intro{margin-top:24px}
+@media(max-width:760px){
+  #top .bar{grid-template-columns:1fr auto;gap:8px;padding:8px 12px}
+  #top .brand span{display:none}
+  #q{grid-column:1/-1;grid-row:2}
+  #who span{display:none}
+  #hero>div{padding:16px 14px}
+  nav{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:0}
+  nav button{padding:10px 2px}
+  #layout{grid-template-columns:minmax(0,1fr);gap:8px}
+  #ftoggle{display:block;width:100%;margin:0}
+  #filters{margin-top:8px}
+  #filters:not(.open){display:none}
+  #total{flex-basis:100%}
+  #toolbar #open{margin-left:auto}
+  #cmpbar{top:108px}
+}
 </style>
 </head>
 <body>
-<header><div>
+<div id="top"><div class="bar">
+<a class="brand" href="./" onclick="if(location.search){this.href=location.pathname+location.search}">Factory<b>Link</b><span> 工廠直連</span></a>
+<input id="q" type="search" placeholder="搜尋製程、材質、地區，例如 CNC、鋁、台中" aria-label="搜尋">
+<div class="account">
 <button type="button" id="signin" aria-controls="auth" aria-expanded="false" hidden>登入／註冊</button>
-<p class="brand">FactoryLink 工廠直連</p>
+<p id="who" hidden><span></span> <button type="button" id="out">登出</button></p>
+</div>
+</div></div>
+<section id="hero"><div>
 <h1>讓製造需求與工廠直接連結</h1>
 <p>發布加工需求、比較報價，或找到有空檔的產能。</p>
 <div class="cta">
@@ -139,7 +213,7 @@ dialog li{margin:6px 0}
 <button type="button" data-go="factory"><b>我是工廠</b><span>尋找訂單商機</span></button>
 </div>
 <p id="stats" hidden><span><b id="nd">0</b> 件開放中需求</span><span><b id="nc">0</b> 筆可接單產能</span></p>
-</div></header>
+</div></section>
 <main>
 <p class="note" id="msg" role="status" hidden></p>
 <form id="auth" hidden>
@@ -154,7 +228,40 @@ dialog li{margin:6px 0}
 <input name="password" type="password" required minlength="8" placeholder="新密碼（至少 8 碼）" autocomplete="new-password">
 <button type="submit">儲存新密碼</button>
 </form>
-<details id="intro" class="card" open>
+<p class="note" id="news" role="status" hidden><span></span> <button id="read">標示為已讀</button></p>
+<nav>
+<button data-t="demand" class="on">買家需求與競價</button>
+<button data-t="factory">找工廠</button>
+<button data-t="capacity">閒置產能</button>
+</nav>
+<div id="chips" role="group" aria-label="製程分類"></div>
+<div id="layout">
+<aside>
+<button type="button" id="ftoggle" aria-controls="filters" aria-expanded="false">篩選 ▾</button>
+<fieldset id="filters"><legend>篩選</legend>
+<label>製程<select id="proc"></select></label>
+<label>材質<select id="mat"></select></label>
+<label>地區<select id="region"><option value="">全部地區</option></select></label>
+<label id="when" hidden>我需要的日期<input id="date" type="date"></label>
+<label id="minewrap" class="check" hidden><input id="mine" type="checkbox"> 只看與我有關的</label>
+<label id="favwrap" class="check" hidden><input id="favonly" type="checkbox"> 只看我的收藏</label>
+<button type="button" id="clear">清除篩選</button>
+</fieldset>
+</aside>
+<div id="content">
+<p id="back" hidden><a href="#">← 回工廠名單</a></p>
+<div id="toolbar">
+<p id="total" role="status"></p>
+<label id="sortwrap">排序 <select id="sort"><option value="">最新發布</option><option value="old">最早發布</option><option value="soon">日期近的優先</option><option value="few">報價較少的優先</option></select></label>
+<button type="button" id="open" aria-controls="add" aria-expanded="false" hidden></button>
+</div>
+<form id="add" hidden></form>
+<p id="cmpbar" hidden><span></span> <button type="button" id="cmpgo">開始比較</button> <button type="button" id="cmpclear">清除</button></p>
+<section id="list"></section>
+<p id="pager" hidden><button type="button" data-step="-1">上一頁</button> <span></span> <button type="button" data-step="1">下一頁</button></p>
+</div>
+</div>
+<details id="intro" class="card">
 <summary><strong>第一次使用？看這裡</strong></summary>
 <p>FactoryLink 讓需要加工的買家和能接單的工廠直接找到彼此。</p>
 <div class="steps">
@@ -163,33 +270,6 @@ dialog li{margin:6px 0}
 </div>
 <p><small>需求、閒置產能與工廠基本資料任何人都看得到；聯絡方式要登入才看得到；報價、洽詢與站內訊息只有雙方看得到。本站不經手款項。只有標示「已驗證」的工廠經過管理者人工查核，其他會員身分未查證，交易前請自行確認對方。</small></p>
 </details>
-<p id="who" hidden><span></span> <button id="out">登出</button></p>
-<p class="note" id="news" role="status" hidden><span></span> <button id="read">標示為已讀</button></p>
-<nav>
-<button data-t="demand" class="on">買家需求與競價</button>
-<button data-t="factory">找工廠</button>
-<button data-t="capacity">閒置產能</button>
-</nav>
-<div id="chips" role="group" aria-label="製程分類"></div>
-<input id="q" type="search" placeholder="搜尋，例如 CNC、鋁、台中" aria-label="搜尋" style="margin-top:12px">
-<button type="button" id="ftoggle" aria-controls="filters" aria-expanded="false">篩選與排序 ▾</button>
-<fieldset id="filters"><legend>篩選</legend>
-<label>製程<select id="proc"></select></label>
-<label>材質<select id="mat"></select></label>
-<label>地區<select id="region"><option value="">全部地區</option></select></label>
-<label>排序<select id="sort"><option value="">最新發布</option><option value="old">最早發布</option><option value="soon">日期近的優先</option><option value="few">報價較少的優先</option></select></label>
-<button type="button" id="clear">清除篩選</button>
-<p id="total" role="status"></p>
-</fieldset>
-<label id="minewrap" hidden><input id="mine" type="checkbox"> 只看與我有關的（我發布、報價或洽詢過的）</label>
-<label id="favwrap" hidden><input id="favonly" type="checkbox"> 只看我的收藏</label>
-<p id="back" hidden><a href="#">← 回工廠名單</a></p>
-<label id="when" hidden>我需要的日期（可不填）<input id="date" type="date"></label>
-<button type="button" id="open" aria-controls="add" aria-expanded="false" hidden></button>
-<form id="add" hidden></form>
-<p id="cmpbar" hidden><span></span> <button type="button" id="cmpgo">開始比較</button> <button type="button" id="cmpclear">清除</button></p>
-<section id="list"></section>
-<p id="pager" hidden><button type="button" data-step="-1">上一頁</button> <span></span> <button type="button" data-step="1">下一頁</button></p>
 <p><small><a href="privacy.html">隱私權政策</a></small></p>
 </main>
 <dialog id="dlg" aria-label="詳細內容"><div id="dbody"></div><p><button type="button" id="dclose">關閉</button></p></dialog>
@@ -213,8 +293,9 @@ function inquiries(x){
   if(!user)return '<p><small>登入後即可洽詢。</small></p>';
   const mine=x.owner===user.id;
   const items=(x.inquiries||[]).map(i=>`<li>${esc(i.name)}：${esc(i.message)}（聯絡：${link(i.contact)}）${mine?` <button type="button" data-chat="inquiry:${Number(i.id)}:${esc(i.owner)}" data-title="${esc(i.name)}">傳訊息</button>`:''}${i.owner===user.id?` <button data-del="inquiries:${Number(i.id)}">撤回</button>`:''}</li>`).join('');
-  return `<strong>${mine?'收到的洽詢':'我的洽詢'}</strong><ul>${items||'<li>尚無</li>'}</ul>`+(mine?'':`<form data-capacity="${Number(x.id)}">
-  <input name="name" required maxlength="100" placeholder="你的公司或姓名"><textarea name="message" required maxlength="1000" placeholder="想做什麼、數量、希望時間"></textarea><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這間工廠看得到）"><button type="submit">送出洽詢</button></form>`);
+  if(mine)return `<details class="fold" data-key="in${Number(x.id)}"><summary>收到的洽詢（${(x.inquiries||[]).length}）</summary><ul>${items||'<li>尚無</li>'}</ul></details>`;
+  return (items?`<div class="fold"><strong>我的洽詢</strong><ul>${items}</ul></div>`:'')+(`<details class="act"><summary>我要洽詢</summary><form data-capacity="${Number(x.id)}">
+  <input name="name" required maxlength="100" placeholder="你的公司或姓名"><textarea name="message" required maxlength="1000" placeholder="想做什麼、數量、希望時間"></textarea><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這間工廠看得到）"><button type="submit">送出洽詢</button></form></details>`);
 }
 let editing=null,started=false;
 function startEdit(id){
@@ -268,7 +349,8 @@ function bids(x){
   const low=Math.min(...list.map(q=>q.price)),fast=Math.min(...list.map(q=>q.days)),many=list.length>1;
   const trs=list.map(q=>`<tr><td data-th="工廠">${esc(q.name)}${x.updated_at&&Date.parse(x.updated_at)>Date.parse(q.created_at)?'<br><mark>出價後需求有修改，請重新確認</mark>':''}</td><td data-th="總價">NT$ ${Number(q.price).toLocaleString()}${many&&q.price===low?' <span class="badge">最低價</span>':''}</td><td data-th="交期">${Number(q.days)} 天${many&&q.days===fast?' <span class="badge">最快</span>':''}</td><td data-th="聯絡">${link(q.contact)}${mine?`<br><button type="button" data-chat="bid:${Number(q.id)}:${esc(q.owner)}" data-title="${esc(q.name)}">傳訊息</button>`:''}${q.owner===user.id?`<br><button data-del="bids:${Number(q.id)}">撤回</button>`:''}</td></tr>`).join('');
   const table=list.length?`<div class="scroll"><table class="quotes"><tr><th>工廠</th><th>總價</th><th>交期</th><th>聯絡</th></tr>${trs}</table></div>`:'<p><small>尚無</small></p>';
-  return `<strong>${mine?'收到的報價（'+list.length+'）':'我的報價'}</strong>${table}`+(mine?'':ended(x)?'<p><small>此需求目前不接受報價。</small></p>':`<details><summary>我要報價</summary><form data-demand="${Number(x.id)}">
+  if(mine)return `<details class="fold" data-key="bid${Number(x.id)}"><summary>收到的報價（${list.length}）</summary>${table}</details>`;
+  return (list.length?`<div class="fold"><strong>我的報價</strong>${table}</div>`:'')+(ended(x)?'<p><small>此需求目前不接受報價。</small></p>':`<details class="act"><summary>我要報價</summary><form data-demand="${Number(x.id)}">
   <input name="name" required maxlength="100" placeholder="你的工廠名稱"><input name="price" type="number" min="1" step="1" required placeholder="總價 NT$"><input name="days" type="number" min="1" step="1" required placeholder="交期天數"><input name="contact" required maxlength="200" placeholder="聯絡方式（只有這位買家看得到）"><button type="submit">送出報價</button></form></details>`);
 }
 let drawings={},dlgId=0,dlgRow=null;
@@ -448,17 +530,22 @@ async function fetchPage(t,favRows){
   if(r.error)return r;
   return {data:ids.map(id=>r.data.find(x=>x.id===id)).filter(Boolean),count};
 }
+const expanded=new Set();
+function desc(x,single){
+  const key=tab+':'+x.id,long=!single&&(x.detail.length>70||x.detail.split('\n').length>3),open=expanded.has(key);
+  return `<p class="desc${long&&!open?' clamp':''}">${esc(x.detail)}</p>`+(long?`<button type="button" class="link" data-expand="${key}">${open?'收合':'看完整說明'}</button>`:'');
+}
 function draw(){
   const d=tab==='demand',c=tab==='capacity',table=tables[tab],single=tab==='factory'?viewId():0;
   const pages=Math.max(1,Math.ceil(total/PER));
-  $('#back').hidden=!single;$('#list').classList.toggle('single',!!single);
+  $('#back').hidden=!single;$('#layout').classList.toggle('one',!!single);$('#list').classList.toggle('single',!!single);
   $('#total').textContent=busy?'':`符合 ${total} 筆`;
   $('#filters').hidden=$('#ftoggle').hidden=!!single;
   $('#pager').hidden=busy||pages<2;
   $('#pager span').textContent=`第 ${page} / ${pages} 頁，共 ${total} 筆`;
   $('#pager [data-step="-1"]').disabled=page<=1;
   $('#pager [data-step="1"]').disabled=page>=pages;
-  $('#list').innerHTML=rows.map(x=>`<article class="card">${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small><p>${esc(x.detail)}</p>${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):user?`<p>聯絡：${link(x.contact)}</p>`:'<p><small>登入後可查看聯絡方式。</small></p>'}${user&&x.owner===user.id?`<button data-edit="${Number(x.id)}">編輯</button> <button data-del="${table}:${Number(x.id)}">刪除</button>`:''}</article>`).join('')||(busy?'<p>讀取中…</p>':'<p>目前沒有資料。</p>');
+  $('#list').innerHTML=rows.map(x=>`<article class="card">${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small>${desc(x,single===x.id)}${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):user?`<p>聯絡：${link(x.contact)}</p>`:'<p><small>登入後可查看聯絡方式。</small></p>'}${user&&x.owner===user.id?`<div class="owner"><button data-edit="${Number(x.id)}">編輯</button><button data-del="${table}:${Number(x.id)}">刪除</button></div>`:''}</article>`).join('')||(busy?'<p>讀取中…</p>':'<p>目前沒有資料。</p>');
   chips();cmpBar();
 }
 // 新回應提示：已讀時間只記在這台瀏覽器
@@ -493,7 +580,9 @@ function redraw(){
     const el=document.activeElement;
     if(f.contains(el)&&el.name)focus={k:key(f),name:el.name,pos:el.selectionStart};
   });
+  const unfolded=[...document.querySelectorAll('#list details[data-key]')].filter(d=>d.open).map(d=>d.dataset.key);
   draw();
+  for(const k of unfolded){const d=document.querySelector(`#list details[data-key="${k}"]`);if(d)d.open=true}
   document.querySelectorAll('#list form').forEach(f=>{
     const old=saved[key(f)];if(!old)return;
     if(old.open&&f.closest('details'))f.closest('details').open=true;
@@ -545,9 +634,9 @@ function session(s){
   user=s?.user||null;
   window.chatReset?.();
   $('#dlg').close();dlgId=0;$('#dbody').innerHTML='';
-  $('#intro').open=!user&&innerWidth>600;
+  $('#hero').hidden=!!user;
   showAuth(false);$('#signin').hidden=!!user;$('#minewrap').hidden=!user;$('#favwrap').hidden=!user;$('#who').hidden=!user;
-  $('#who span').textContent=user?'已登入：'+user.email:'';
+  $('#who span').textContent=user?user.email:'';$('#who').title=user?'已登入：'+user.email:'';
   form();load();
   if(viewId()&&tab!=='factory')route();
 }
@@ -556,7 +645,7 @@ document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t||!sb)
 $('#q').oninput=search;
 $('#date').oninput=search;
 $('#mine').onchange=$('#region').onchange=$('#proc').onchange=$('#mat').onchange=$('#sort').onchange=()=>load();
-$('#ftoggle').onclick=()=>{const on=$('#filters').classList.toggle('open');$('#ftoggle').setAttribute('aria-expanded',on);$('#ftoggle').textContent=on?'收合篩選 ▴':'篩選與排序 ▾'};
+$('#ftoggle').onclick=()=>{const on=$('#filters').classList.toggle('open');$('#ftoggle').setAttribute('aria-expanded',on);$('#ftoggle').textContent=on?'收合篩選 ▴':'篩選 ▾'};
 $('#clear').onclick=()=>{for(const id of ['#q','#proc','#mat','#region','#sort','#date'])$(id).value='';$('#mine').checked=$('#favonly').checked=false;load()};
 $('#pager').onclick=e=>{const step=+e.target.dataset.step;if(!step)return;page+=step;load().then(()=>$('nav').scrollIntoView())};
 $('#favonly').onchange=()=>load();
@@ -672,8 +761,9 @@ document.addEventListener('click',async e=>{
     const id=+e.target.dataset.fav,kind=tab,on=favs.has(kind+':'+id);
     const {error}=on?await sb.from('favorites').delete().eq('kind',kind).eq('item_id',id):await sb.from('favorites').insert({kind,item_id:id});
     if(error){say('收藏失敗：'+error.message);return}
-    on?favs.delete(kind+':'+id):favs.add(kind+':'+id);$('#favonly').checked?load():draw();return;
+    on?favs.delete(kind+':'+id):favs.add(kind+':'+id);$('#favonly').checked?load():redraw();return;
   }
+  if(e.target.dataset.expand){const k=e.target.dataset.expand;expanded.has(k)?expanded.delete(k):expanded.add(k);redraw();return}
   if(e.target.dataset.edit){startEdit(+e.target.dataset.edit);return}
   if(e.target.id==='cancel'){form();return}
   const k=e.target.dataset.del;if(!k||!confirm('確定要刪除？'))return;
@@ -701,7 +791,6 @@ $('#forgot').onclick=async e=>{
   say(error?'寄送失敗：'+error.message:'如果這個 Email 有註冊，重設密碼信會寄到信箱。');
   e.target.disabled=false;
 };
-$('#open').style.marginTop='12px';
 $('#open').onclick=()=>{const on=$('#add').hidden;if(!on&&editing)form();else showForm(on)};
 $('#signin').onclick=()=>{const on=$('#auth').hidden;showAuth(on);if(on){$('#auth').scrollIntoView({behavior:'smooth'});$('#auth').elements.email.focus({preventScroll:true})}};
 $('#dlg').onclose=()=>{dlgId=0;$('#dlg').classList.remove('wide')};
