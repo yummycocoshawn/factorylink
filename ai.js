@@ -10,7 +10,10 @@
   function render(){
     body.innerHTML='<p><small>可以問網站怎麼用，或製程、材質與詢價的常識。AI 可能答錯，重要決定請向專業人員確認。問題會傳給 Google 的 Gemini 免費服務處理，Google 可能用來改進產品，也可能由人工審閱。請勿輸入公司資料、個資或客戶機密。每人每天 20 題。</small></p>'
       +history.map(bubble).join('')+(busy?'<p><small>思考中…</small></p>':'')+(note?`<p class="note">${esc(note)}</p>`:'');
-    body.scrollTop=body.scrollHeight;
+    // 回答出來後停在提問處，讓人從開頭讀起
+    const asked=body.querySelectorAll('.msg.mine');
+    if(!busy&&history.at(-1)?.role==='assistant'&&asked.length)body.scrollTop+=asked[asked.length-1].getBoundingClientRect().top-body.getBoundingClientRect().top-8;
+    else body.scrollTop=body.scrollHeight;
   }
   function sync(){
     if((user?.id||null)===owner)return;
