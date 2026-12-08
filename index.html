@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FactoryLink 工廠直連平台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d4e89'/%3E%3Cpath d='M5 26V12l7 5v-5l7 5V6h6v20z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root{--ink:#17212b;--bg:#f4f6f5;--card:#fff;--line:#d5dcda;--accent:#0f6e63}
 *{box-sizing:border-box}
@@ -116,6 +117,7 @@ dialog li{margin:6px 0}
 #aibody .msg:not(.mine){max-width:100%}
 #aiform{margin:0;padding:8px;border-top:1px solid var(--line);border-radius:0}
 @media(max-width:600px){#ai{inset:0;width:auto;height:auto;border:0;border-radius:0;z-index:31}#ai header button{padding:8px 14px}}
+#msg{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:50;width:min(560px,calc(100% - 24px));margin:0;border:1px solid #d9b95b;box-shadow:0 6px 20px #0003;cursor:pointer;overflow-wrap:anywhere}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -152,7 +154,7 @@ dialog li{margin:6px 0}
 <div><h2>我是買家</h2><ol><li>註冊並登入</li><li>在「買家需求與競價」發布需求，等工廠報價</li><li>或到「找工廠」「閒置產能」主動聯絡</li></ol></div>
 <div><h2>我是工廠</h2><ol><li>註冊並登入</li><li>在「找工廠」登錄工廠資料</li><li>對買家需求報價，或發布閒置產能</li></ol></div>
 </div>
-<p><small>需求與閒置產能任何人都看得到；報價、洽詢與站內訊息只有雙方看得到。本站不經手款項，也尚未驗證會員身分，交易前請自行確認對方。</small></p>
+<p><small>需求、閒置產能與工廠基本資料任何人都看得到；聯絡方式要登入才看得到；報價、洽詢與站內訊息只有雙方看得到。本站不經手款項。只有標示「已驗證」的工廠經過管理者人工查核，其他會員身分未查證，交易前請自行確認對方。</small></p>
 </details>
 <p id="who" hidden><span></span> <button id="out">登出</button></p>
 <p class="note" id="news" role="status" hidden><span></span> <button id="read">標示為已讀</button></p>
@@ -189,7 +191,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // 只把 Email 和電話變成連結；其他文字照常跳脫
 const link=v=>String(v).split(/([\w.+-]+@[\w-]+(?:\.[\w-]+)+|\+?\d[\d -]{7,}\d)/).map((p,i)=>i%2?'<a href="'+(p.includes('@')?'mailto:'+esc(p):'tel:'+p.replace(/[ -]/g,''))+'">'+esc(p)+'</a>':esc(p)).join('');
-const say=t=>{$('#msg').textContent=t;$('#msg').hidden=!t};
+const ERRORS=[[/Invalid login credentials/i,'Email 或密碼不正確'],[/Email not confirmed/i,'Email 尚未驗證，請先點信箱裡的確認連結'],[/already registered|already been registered/i,'這個 Email 已經註冊過'],[/rate limit|only request this after|too many requests/i,'操作太頻繁或寄信已達上限，請稍後再試'],[/should be different from the old/i,'新密碼不能和舊密碼相同'],[/Password should/i,'密碼強度不足，請換一組更長的密碼'],[/Unable to validate email|invalid format|Email address .* is invalid/i,'Email 格式不正確'],[/Failed to fetch|NetworkError|Load failed/i,'連不上伺服器，請檢查網路'],[/row-level security|permission denied/i,'沒有權限執行這個動作'],[/duplicate key/i,'已經送出過了'],[/JWT|session/i,'登入已過期，請重新登入'],[/violates check constraint/i,'有欄位內容不符合格式'],[/maximum allowed size/i,'檔案太大'],[/mime type/i,'不支援這種檔案格式']];
+const zh=t=>{const hit=ERRORS.find(([re])=>re.test(t));if(!hit)return t;const at=t.indexOf('：');return (at<0?'':t.slice(0,at+1))+hit[1]};
+let msgTimer=0;
+const say=t=>{clearTimeout(msgTimer);$('#msg').textContent=zh(t);$('#msg').hidden=!t;if(t)msgTimer=setTimeout(()=>say(''),10000)};
+$('#msg').title='點一下關閉';$('#msg').onclick=()=>say('');
 let sb,user=null,tab='demand',rows=[],seq=0;
 
 const today=()=>new Date().toLocaleDateString('sv');
@@ -289,7 +295,7 @@ async function openDrawings(id){
   $('#dbody').innerHTML=`<h3>圖面：${esc(x.title)}</h3><p class="note" id="dmsg" role="status" hidden></p>${body}`;
   if(!$('#dlg').open)$('#dlg').showModal();
 }
-const dsay=t=>{const m=$('#dmsg');if(m){m.textContent=t;m.hidden=!t}};
+const dsay=t=>{const m=$('#dmsg');if(m){m.textContent=zh(t);m.hidden=!t}};
 async function dialogClick(t){
   if(t.id==='dclose'){$('#dlg').close();return}
   const {get,drop,allow,deny}=t.dataset;
@@ -602,6 +608,12 @@ document.addEventListener('click',async e=>{
     const dir=`${user.id}/${+id}`,old=await sheets().list(dir);
     const gone=old.error||!old.data.length?old:await sheets().remove(old.data.map(f=>dir+'/'+f.name));
     if(gone.error){say('刪除圖面失敗，需求沒有刪除：'+gone.error.message);return}
+  }
+  // 刪工廠前先刪掉它的照片，避免留在公開儲存區
+  if(table==='factories'){
+    const dir=`${user.id}/${+id}`,old=await bucket().list(dir);
+    const gone=old.error||!old.data.length?old:await bucket().remove(old.data.map(f=>dir+'/'+f.name));
+    if(gone.error){say('刪除照片失敗，工廠沒有刪除：'+gone.error.message);return}
   }
   const {error}=await sb.from(table).delete().eq('id',+id);
   if(error)say('刪除失敗：'+error.message);else load();
