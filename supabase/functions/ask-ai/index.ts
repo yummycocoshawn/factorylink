@@ -1,6 +1,8 @@
-// FactoryLink AI 助理。API 金鑰只存在 Supabase Secrets（ANTHROPIC_API_KEY），不進網頁也不進版本庫
-import Anthropic from "npm:@anthropic-ai/sdk";
+// FactoryLink AI 助理。使用 Google Gemini API。金鑰只存在 Supabase Secrets（GEMINI_API_KEY），不進網頁也不進版本庫
 import { createClient } from "npm:@supabase/supabase-js@2";
+
+const MODEL = "gemini-3.5-flash-lite";
+type Turn = { role: string; content: string };
 
 const SYSTEM = `你是 FactoryLink 工廠直連網站的 AI 助理，用繁體中文回答，內容簡短直接。只用純文字，不用 Markdown 符號。
 
@@ -47,11 +49,11 @@ Deno.serve(async (req) => {
   const { data: { user } } = await sb.auth.getUser(auth.replace(/^Bearer /, ""));
   if (!user) return reply({ error: "請先登入" }, 401);
 
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) return reply({ error: "AI 助理尚未啟用" }, 503);
 
   // 只收最近幾則對話，並限制長度，避免費用失控
-  let messages: Anthropic.MessageParam[];
+  let messages: Turn[];
   try {
     const raw = (await req.json()).messages;
     messages = raw.slice(-7).map((m: { role: string; content: string }) => ({
@@ -68,22 +70,37 @@ Deno.serve(async (req) => {
   if (error) return reply({ error: "暫時無法使用，請稍後再試" }, 500);
   if (left < 0) return reply({ error: "今天的提問次數已用完，明天再來" }, 429);
 
+  // 把近期對話併成一段文字送出；store:false 要求不保存這次互動
+  const past = messages.slice(0, -1).map((m) => (m.role === "user" ? "使用者：" : "助理：") + m.content).join("\n");
+  const question = messages.at(-1)!.content;
   try {
-    const res = await new Anthropic({ apiKey }).messages.create({
-      model: "claude-haiku-5-5",
-      max_tokens: 2000,
-      output_config: { effort: "low" },
-      system: SYSTEM,
-      messages,
+    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json", "Api-Revision": "2026-05-20" },
+      body: JSON.stringify({
+        model: MODEL,
+        store: false,
+        system_instruction: SYSTEM,
+        input: past ? `先前對話：\n${past}\n\n目前問題：${question}` : question,
+      }),
+      signal: AbortSignal.timeout(30000),
     });
-    if (res.stop_reason === "refusal") return reply({ answer: "這個問題我無法回答。", left });
+    if (!res.ok) {
+      // 詳細原因只寫在伺服器紀錄
+      console.error(`Gemini ${res.status}: ${(await res.text()).slice(0, 500)}`);
+      return res.status === 429
+        ? reply({ error: "免費額度暫時用完了，請稍後再試" }, 429)
+        : reply({ error: "AI 服務暫時無法使用，請稍後再試" }, 502);
+    }
+    const data = await res.json();
     let answer = "";
-    for (const block of res.content) if (block.type === "text") answer += block.text;
-    if (res.stop_reason === "max_tokens") answer += "（回答過長已截斷，請把問題縮小）";
-    return reply({ answer: answer || "沒有產生回答，請換個方式問。", left });
+    for (const step of data.steps ?? []) {
+      if (step.type !== "model_output") continue;
+      for (const part of step.content ?? []) if (part.type === "text") answer += part.text;
+    }
+    return reply({ answer: answer.slice(0, 3000) || "沒有產生回答，請換個方式問。", left });
   } catch (e) {
-    // 詳細原因只寫在伺服器紀錄
-    console.error(e instanceof Anthropic.APIError ? `API ${e.status}: ${e.message}` : e);
+    console.error(e);
     return reply({ error: "AI 服務暫時無法使用，請稍後再試" }, 502);
   }
 });

@@ -8,7 +8,7 @@
   let history=[],owner=null,note='',busy=false;
   const bubble=(m)=>`<div class="msg${m.role==='user'?' mine':''}"><p>${esc(m.content)}</p></div>`;
   function render(){
-    body.innerHTML='<p><small>可以問網站怎麼用，或製程、材質與詢價的常識。AI 可能答錯，重要決定請向專業人員確認。問題會傳給 AI 服務商 Anthropic 處理，請勿輸入個資或客戶機密。每人每天 20 題。</small></p>'
+    body.innerHTML='<p><small>可以問網站怎麼用，或製程、材質與詢價的常識。AI 可能答錯，重要決定請向專業人員確認。問題會傳給 Google 的 Gemini 免費服務處理，Google 可能用來改進產品，也可能由人工審閱。請勿輸入公司資料、個資或客戶機密。每人每天 20 題。</small></p>'
       +history.map(bubble).join('')+(busy?'<p><small>思考中…</small></p>':'')+(note?`<p class="note">${esc(note)}</p>`:'');
     body.scrollTop=body.scrollHeight;
   }
