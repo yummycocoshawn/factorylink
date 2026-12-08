@@ -234,6 +234,17 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 .attach{display:flex;align-items:center;padding:6px 14px;border:1px solid var(--accent);border-radius:6px;color:var(--accent);cursor:pointer;white-space:nowrap;position:relative}
 .attach input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
 .attach:focus-within{outline:2px solid var(--accent)}
+#bell{position:relative;white-space:nowrap;border-radius:99px;padding:6px 14px}
+.account{display:flex;gap:10px;align-items:center;justify-content:flex-end}
+[data-count]::after{content:attr(data-count);display:inline-block;min-width:1.5em;margin-left:5px;padding:0 5px;border-radius:99px;background:#d62828;color:#fff;font-size:.72rem;font-weight:700;line-height:1.5em;text-align:center;vertical-align:text-top}
+#bell[data-count]::after,#chatbtn[data-count]::after{position:absolute;top:-6px;right:-6px;margin:0}
+#notes{position:absolute;right:max(8px,calc((100% - 1200px)/2 + 20px));top:calc(100% + 4px);width:min(360px,calc(100% - 16px));max-height:min(70vh,520px);overflow-y:auto;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0003;padding:10px}
+#notes p{margin:8px 0 0}
+.nhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.note-row{display:grid;width:100%;text-align:left;margin-top:6px;border-color:var(--line);color:var(--ink);overflow-wrap:anywhere}
+.note-row b{color:var(--cta);font-size:.85rem}
+.badge.new{background:#d62828;color:#fff}
+.row .unread{justify-self:start;background:#d62828;color:#fff;border-radius:99px;padding:0 8px;font-size:.75rem}
 </style>
 </head>
 <body>
@@ -241,10 +252,12 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 <a class="brand" href="./" onclick="if(location.search){this.href=location.pathname+location.search}">Factory<b>Link</b><span> 工廠直連</span></a>
 <input id="q" type="search" placeholder="搜尋製程、材質、地區，例如 CNC、鋁、台中" aria-label="搜尋">
 <div class="account">
+<button type="button" id="bell" aria-controls="notes" aria-expanded="false" hidden>通知</button>
 <button type="button" id="signin" aria-controls="auth" aria-expanded="false" hidden>登入／註冊</button>
 <p id="who" hidden><span></span> <button type="button" id="out">登出</button></p>
 </div>
-</div></div>
+</div>
+<div id="notes" role="region" aria-label="通知" hidden></div></div>
 <section id="hero"><div>
 <h1>讓製造需求與工廠直接連結</h1>
 <p>發布加工需求、比較報價，或找到有空檔的產能。</p>
@@ -268,7 +281,6 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 <input name="password" type="password" required minlength="8" placeholder="新密碼（至少 8 碼）" autocomplete="new-password">
 <button type="submit">儲存新密碼</button>
 </form>
-<p class="note" id="news" role="status" hidden><span></span> <button id="read">標示為已讀</button></p>
 <nav>
 <button data-t="demand" class="on">買家需求與競價</button>
 <button data-t="factory">找工廠</button>
@@ -585,27 +597,86 @@ function draw(){
   $('#pager span').textContent=`第 ${page} / ${pages} 頁，共 ${total} 筆`;
   $('#pager [data-step="-1"]').disabled=page<=1;
   $('#pager [data-step="1"]').disabled=page>=pages;
-  $('#list').innerHTML=rows.map(x=>`<article class="card">${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small>${desc(x,single===x.id)}${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):user?`<p>聯絡：${link(x.contact)}</p>`:'<p><small>登入後可查看聯絡方式。</small></p>'}${user&&x.owner===user.id?`<div class="owner"><button data-edit="${Number(x.id)}">編輯</button><button data-del="${table}:${Number(x.id)}">刪除</button></div>`:''}</article>`).join('')||(busy?'<p>讀取中…</p>':'<p>目前沒有資料。</p>');
+  $('#list').innerHTML=rows.map(x=>`<article class="card">${d&&newOrders.has(x.id)?'<span class="badge new">新</span> ':''}${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small>${desc(x,single===x.id)}${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):user?`<p>聯絡：${link(x.contact)}</p>`:'<p><small>登入後可查看聯絡方式。</small></p>'}${user&&x.owner===user.id?`<div class="owner"><button data-edit="${Number(x.id)}">編輯</button><button data-del="${table}:${Number(x.id)}">刪除</button></div>`:''}</article>`).join('')||(busy?'<p>讀取中…</p>':'<p>目前沒有資料。</p>');
   chips();cmpBar();
 }
-// 新回應提示：已讀時間只記在這台瀏覽器
-let latest='';
-const seenKey=()=>'factorylink-seen-'+user.id;
+// 通知：新訂單（別人的新需求）、新報價、新洽詢、圖面申請、未讀訊息。已讀狀態只記在這台瀏覽器
+let notes=[],notified=null,newOrders=new Set(),notesFor=null;
+const store=name=>'factorylink-'+name+'-'+user.id;
+const readSet=()=>new Set(JSON.parse(localStorage.getItem(store('read'))||'[]'));
+function markRead(keys){const set=readSet();keys.forEach(k=>set.add(k));localStorage.setItem(store('read'),JSON.stringify([...set].slice(-800)))}
 async function news(){
   const uid=user?.id;
-  if(!uid){$('#news').hidden=true;return}
-  const seen=localStorage.getItem(seenKey())||'1970-01-01T00:00:00Z';
-  const res=await Promise.all(['bids','inquiries'].map(t=>sb.from(t).select('created_at').neq('owner',uid).gt('created_at',seen).order('created_at',{ascending:false})));
-  if(user?.id!==uid||res.some(r=>r.error))return;
-  const [b,i]=res.map(r=>r.data);
-  const asks=(await sb.from('drawing_access').select('demand_id').eq('approved',false).neq('requester',uid)).data?.length||0;
-  if(user?.id!==uid)return;
-  latest=[b[0]?.created_at,i[0]?.created_at].filter(Boolean).sort((x,y)=>Date.parse(x)-Date.parse(y)).pop()||'';
-  $('#news').hidden=!latest&&!asks;
-  $('#read').hidden=!latest;
-  $('#news span').textContent='你有'+[b.length?` ${b.length} 則新報價（在「買家需求與競價」）`:'',i.length?` ${i.length} 則新洽詢（在「閒置產能」）`:'',asks?` ${asks} 個圖面查看申請待處理`:''].filter(Boolean).join('、');
+  if(!uid){notes=[];notified=null;newOrders=new Set();notesFor=null;showNotes(false);return}
+  if(notesFor!==uid){notesFor=uid;notified=null}
+  if(!localStorage.getItem(store('since')))localStorage.setItem(store('since'),new Date().toISOString());
+  const since=localStorage.getItem(store('since'));
+  const seen=localStorage.getItem('factorylink-seen-'+uid)||'1970-01-01T00:00:00Z';
+  const latest=q=>q.order('created_at',{ascending:false}).limit(30);
+  const [b,i,d,asks,f,cap]=await Promise.all([
+    latest(sb.from('bids').select('id,created_at,name,price,demand_id,demands(title)').neq('owner',uid).gt('created_at',seen)),
+    latest(sb.from('inquiries').select('id,created_at,name,capacity_id,capacities(title)').neq('owner',uid).gt('created_at',seen)),
+    latest(sb.from('demands').select('id,created_at,title,place').neq('owner',uid).in('status',['open','talking']).gt('created_at',since)),
+    sb.from('drawing_access').select('demand_id,requester,name,demands(title)').eq('approved',false).neq('requester',uid),
+    sb.from('factories').select('id').eq('owner',uid).limit(1),
+    sb.from('capacities').select('id').eq('owner',uid).limit(1)]);
+  if(user?.id!==uid||[b,i,d,asks,f,cap].some(r=>r.error))return;
+  const done=readSet(),maker=f.data.length||cap.data.length;
+  notes=[
+    ...(maker?d.data:[]).map(x=>({key:'d'+x.id,at:x.created_at,kind:'新訂單',text:x.title+'（'+x.place+'）',tab:'demand',title:x.title})),
+    ...b.data.map(x=>({key:'b'+x.id,at:x.created_at,kind:'新報價',text:x.name+' 出價 NT$ '+Number(x.price).toLocaleString()+'：'+(x.demands?.title||''),tab:'demand',title:x.demands?.title,fold:'bid'+x.demand_id})),
+    ...i.data.map(x=>({key:'i'+x.id,at:x.created_at,kind:'新洽詢',text:x.name+'：'+(x.capacities?.title||''),tab:'capacity',title:x.capacities?.title,fold:'in'+x.capacity_id})),
+    ...asks.data.map(x=>({key:'a'+x.demand_id+x.requester,at:'',kind:'圖面申請',text:x.name+' 想看：'+(x.demands?.title||''),tab:'demand',title:x.demands?.title,pending:true}))
+  ].filter(n=>n.pending||!done.has(n.key)).sort((p,q)=>(Date.parse(q.at)||Infinity)-(Date.parse(p.at)||Infinity));
+  newOrders=new Set(notes.filter(n=>n.kind==='新訂單').map(n=>+n.key.slice(1)));
+  showNotes();
 }
-$('#read').onclick=()=>{if(user&&latest)localStorage.setItem(seenKey(),latest);$('#news').hidden=true};
+const badgeCount=(el,n)=>{if(n)el.dataset.count=n>99?'99+':n;else delete el.dataset.count};
+function showNotes(open){
+  const panel=$('#notes'),unread=window.chatUnread||0,total=notes.length+unread;
+  $('#bell').hidden=!user;
+  if(open!==undefined){panel.hidden=!open||!user;$('#bell').setAttribute('aria-expanded',!panel.hidden)}
+  if(!user)panel.hidden=true;
+  badgeCount($('#bell'),user?total:0);
+  badgeCount($('[data-t=demand]'),notes.filter(n=>n.tab==='demand').length);
+  badgeCount($('[data-t=capacity]'),notes.filter(n=>n.tab==='capacity').length);
+  document.title=(user&&total?'('+total+') ':'')+'FactoryLink 工廠直連平台';
+  const push='Notification' in window&&Notification.permission==='default';
+  const html=`<div class="nhead"><strong>通知</strong>${notes.length?'<button type="button" class="link" data-readall>全部標為已讀</button>':''}</div>`+
+    (unread?`<button type="button" class="note-row" data-chats><b>未讀訊息</b><span>${Number(unread)} 則</span></button>`:'')+
+    notes.map(n=>`<button type="button" class="note-row" data-note="${esc(n.key)}"><b>${n.kind}</b><span>${esc(n.text)}</span>${n.at?`<small>${new Date(n.at).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small>`:''}</button>`).join('')+
+    (total?'':'<p><small>目前沒有新通知。</small></p>')+
+    (push?'<button type="button" data-push>開啟瀏覽器提醒</button>':'')+
+    '<p><small>只有網站開著時才會提醒。登錄工廠或產能的帳號會收到新訂單通知。</small></p>';
+  if(panel.dataset.html!==html){panel.dataset.html=html;panel.innerHTML=html}
+  // 分頁在背景且有新項目時，跳瀏覽器提醒
+  const keys=new Set([...notes.map(n=>n.key),...(unread?['chat'+unread]:[])]);
+  if(user&&notified&&document.hidden&&'Notification' in window&&Notification.permission==='granted'&&[...keys].some(k=>!notified.has(k))){
+    try{new Notification('FactoryLink',{body:'你有新的通知（'+total+'）',tag:'factorylink'})}catch{}
+  }
+  if(user)notified=keys;
+}
+window.showNotes=showNotes;
+$('#bell').onclick=()=>showNotes($('#notes').hidden);
+$('#notes').onclick=async e=>{
+  e.stopPropagation();
+  if(e.target.closest('[data-readall]')){markRead(notes.map(n=>n.key));notes=notes.filter(n=>n.pending);newOrders=new Set();showNotes();redraw();return}
+  if(e.target.closest('[data-push]')){await Notification.requestPermission();showNotes();return}
+  if(e.target.closest('[data-chats]')){showNotes(false);if($('#chat').hidden)$('#chatbtn').click();return}
+  const key=e.target.closest('[data-note]')?.dataset.note,n=notes.find(x=>x.key===key);if(!n)return;
+  if(!n.pending){markRead([n.key]);notes=notes.filter(x=>x!==n)}
+  showNotes(false);
+  for(const id of ['#proc','#mat','#region','#sort','#date'])$(id).value='';
+  $('#mine').checked=$('#favonly').checked=false;
+  document.querySelector(`[data-t=${n.tab}]`).click();
+  $('#q').value=n.title||'';
+  await load();
+  if(n.fold){const d=document.querySelector(`#list details[data-key="${n.fold}"]`);if(d)d.open=true}
+  $('nav').scrollIntoView();
+};
+document.addEventListener('click',e=>{if(!$('#notes').hidden&&!e.target.closest('#notes,#bell'))showNotes(false)});
+// 分頁在背景時也定期檢查，讓標題上的數字保持更新
+setInterval(()=>{if(sb&&started&&document.hidden)news()},30000);
 // 自動更新：每 10 秒檢查一次，切回分頁時立即檢查
 const refresh=()=>{if(sb&&started&&!document.hidden)load(true)};
 setInterval(refresh,10000);
@@ -849,7 +920,7 @@ else{
   sb.auth.onAuthStateChange((event,s)=>setTimeout(()=>{if(event==='PASSWORD_RECOVERY')$('#reset').hidden=false;if(event==='SIGNED_OUT')$('#reset').hidden=true;session(s)},0));
 }
 </script>
-<script src="chat.js?4"></script>
+<script src="chat.js?5"></script>
 <script src="ai.js?4"></script>
 </body>
 </html>

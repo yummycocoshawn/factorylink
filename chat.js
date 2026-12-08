@@ -6,7 +6,7 @@
 <form id="chatform" hidden><input name="name" maxlength="100" placeholder="你的公司或姓名（對方會看到）"><textarea name="body" maxlength="1000" rows="2" required placeholder="輸入訊息"></textarea><div class="chatactions"><label class="attach">傳圖片<input type="file" id="chatfile" accept="image/*"></label><button type="submit">傳送</button></div></form></aside>`);
   const box=$('#chat'),body=$('#chatbody'),form=$('#chatform'),btn=$('#chatbtn');
   // current：開啟中的對話 id；target：尚未建立的新對話
-  let chats=[],last={},current=0,target=null,owner=null,shown='';
+  let chats=[],last={},counts={},current=0,target=null,owner=null,shown='';
   const pics=()=>sb.storage.from('chat-images');
   // 簽名網址保留 50 分鐘，避免每次重畫都重新產生
   const urls=new Map();
@@ -27,14 +27,21 @@
   const key=()=>'factorylink-chat-'+user.id;
   const seen=()=>JSON.parse(localStorage.getItem(key())||'{}');
   const other=c=>c.a===user.id?c.b_name:c.a_name;
-  const unread=c=>last[c.id]&&last[c.id].sender!==user.id&&last[c.id].id>(seen()[c.id]||0);
+  const unread=c=>counts[c.id]||0;
+  function badge(){
+    const n=chats.reduce((t,c)=>t+unread(c),0);
+    if(n)btn.dataset.count=n>99?'99+':n;else delete btn.dataset.count;
+    btn.classList.toggle('new',!!n);
+    if(window.chatUnread!==n){window.chatUnread=n;window.showNotes?.()}
+  }
   const time=t=>new Date(t).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 
   function reset(){
     chats=[];last={};current=0;target=null;shown='';owner=user?.id||null;urls.clear();
     box.hidden=true;body.innerHTML='';form.reset();err('');
+    counts={};window.chatUnread=0;delete btn.dataset.count;btn.classList.remove('new');
     document.querySelector('#ink')?.close();
-    btn.hidden=!user;btn.textContent='訊息';
+    btn.hidden=!user;
   }
   async function refresh(){
     if(!sb||(user?.id||null)!==owner)reset();
@@ -44,10 +51,11 @@
     if(user?.id!==uid||c.error||m.error)return;
     last={};for(const x of m.data)last[x.chat_id]??=x;
     chats=c.data.filter(x=>last[x.id]).sort((p,q)=>last[q.id].id-last[p.id].id);
-    if(!box.hidden)await render();
-    const n=chats.filter(unread).length;
-    btn.textContent=n?`訊息（${n}）`:'訊息';
-    btn.classList.toggle('new',!!n);
+    const read=seen();counts={};
+    for(const x of m.data)if(x.sender!==uid&&x.id>(read[x.chat_id]||0))counts[x.chat_id]=(counts[x.chat_id]||0)+1;
+    // 分頁在背景時不重畫，避免沒看到就被標成已讀
+    if(!box.hidden&&!document.hidden)await render();
+    badge();
   }
   async function render(){
     $('#chatback').hidden=!current&&!target;
@@ -59,7 +67,7 @@
     }
     if(!current){
       $('#chattitle').textContent='訊息';shown='';
-      body.innerHTML=chats.map(c=>`<button type="button" class="row" data-open="${Number(c.id)}"><b>${esc(other(c))}${unread(c)?' ●':''}</b><small>${esc(c.subject)}</small><span>${esc(last[c.id].body.slice(0,40))}</span></button>`).join('')||'<p>還沒有對話。在需求、工廠或產能卡片上按「傳訊息」開始。</p>';
+      body.innerHTML=chats.map(c=>`<button type="button" class="row" data-open="${Number(c.id)}"><b>${esc(other(c))}</b>${unread(c)?`<span class="unread">${unread(c)} 則未讀</span>`:''}<small>${esc(c.subject)}</small><span>${esc(last[c.id].body.slice(0,40))}</span></button>`).join('')||'<p>還沒有對話。在需求、工廠或產能卡片上按「傳訊息」開始。</p>';
       return;
     }
     const id=current,r=await sb.from('messages').select('*').eq('chat_id',id).order('id',{ascending:false}).limit(200);
@@ -77,7 +85,7 @@
       // 圖片載入後高度會變，再捲到底一次
       body.querySelectorAll('img').forEach(i=>i.onload=()=>{body.scrollTop=body.scrollHeight});
     }
-    if(top){const s=seen();s[id]=top;localStorage.setItem(key(),JSON.stringify(s))}
+    if(top){const s=seen();s[id]=top;localStorage.setItem(key(),JSON.stringify(s));delete counts[id];badge()}
   }
   const show=async()=>{box.hidden=false;err('');await render();await refresh()};
 
@@ -208,7 +216,7 @@
   form.elements.body.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!matchMedia('(pointer: coarse)').matches){e.preventDefault();form.requestSubmit()}};
   // 開著視窗每 4 秒更新，關著每 20 秒檢查新訊息
   let ticks=0;
-  setInterval(()=>{ticks++;if((user?.id||null)!==owner||(!document.hidden&&(!box.hidden||ticks%5===0)))refresh()},4000);
+  setInterval(()=>{ticks++;if((user?.id||null)!==owner||(!document.hidden&&!box.hidden)||ticks%5===0)refresh()},4000);
   setTimeout(refresh,1500);
   window.chatReset=()=>{reset();refresh()};
 })();
