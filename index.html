@@ -119,6 +119,13 @@ dialog li{margin:6px 0}
 @media(max-width:600px){#ai{inset:0;width:auto;height:auto;border:0;border-radius:0;z-index:31}#ai header button{padding:8px 14px}}
 #msg{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:50;width:min(560px,calc(100% - 24px));margin:0;border:1px solid #d9b95b;box-shadow:0 6px 20px #0003;cursor:pointer;overflow-wrap:anywhere}
 [hidden]{display:none!important}
+#chips{display:flex;gap:6px;overflow-x:auto;margin-top:12px;padding-bottom:4px}
+#chips button{flex:none;border-radius:99px;padding:4px 14px;font-size:.9rem;border-color:var(--line)}
+#chips button.on{border-color:var(--accent)}
+#cmpbar{position:sticky;top:0;z-index:15;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding:8px 12px;background:#fff;border:1px solid var(--accent);border-radius:8px}
+.stars{color:#b36b00;white-space:nowrap}
+#dlg.wide{width:min(820px,calc(100% - 24px))}
+#dbody table{min-width:420px}
 </style>
 </head>
 <body>
@@ -163,6 +170,7 @@ dialog li{margin:6px 0}
 <button data-t="factory">找工廠</button>
 <button data-t="capacity">閒置產能</button>
 </nav>
+<div id="chips" role="group" aria-label="製程分類"></div>
 <input id="q" type="search" placeholder="搜尋，例如 CNC、鋁、台中" aria-label="搜尋" style="margin-top:12px">
 <button type="button" id="ftoggle" aria-controls="filters" aria-expanded="false">篩選與排序 ▾</button>
 <fieldset id="filters"><legend>篩選</legend>
@@ -179,11 +187,12 @@ dialog li{margin:6px 0}
 <label id="when" hidden>我需要的日期（可不填）<input id="date" type="date"></label>
 <button type="button" id="open" aria-controls="add" aria-expanded="false" hidden></button>
 <form id="add" hidden></form>
+<p id="cmpbar" hidden><span></span> <button type="button" id="cmpgo">開始比較</button> <button type="button" id="cmpclear">清除</button></p>
 <section id="list"></section>
 <p id="pager" hidden><button type="button" data-step="-1">上一頁</button> <span></span> <button type="button" data-step="1">下一頁</button></p>
 <p><small><a href="privacy.html">隱私權政策</a></small></p>
 </main>
-<dialog id="dlg" aria-label="需求圖面"><div id="dbody"></div><p><button type="button" id="dclose">關閉</button></p></dialog>
+<dialog id="dlg" aria-label="詳細內容"><div id="dbody"></div><p><button type="button" id="dclose">關閉</button></p></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script>
@@ -248,7 +257,7 @@ function form(){
   <input name="place" required maxlength="50" placeholder="地區">
   <textarea name="detail" required maxlength="2000" placeholder="${d?'材質、製程、交期、預算':'可做的製程、材質、最小訂量、閒置產能'}"></textarea>
   ${d?`<select name="process" aria-label="製程"><option value="">製程（可不選）</option>${Object.keys(PROC).map(k=>`<option>${k}</option>`).join('')}</select><select name="material" aria-label="材質"><option value="">材質（可不選）</option>${Object.keys(MAT).map(k=>`<option>${k}</option>`).join('')}</select><input name="quantity" type="number" min="1" step="1" placeholder="數量（件，可不填）"><input name="budget" type="number" min="1" step="1" placeholder="預算 NT$（可不填）">`:''}
-  ${d?`<label>報價截止日（可不填）<input name="deadline" type="date" min="${today()}"></label>`:'<textarea name="equipment" maxlength="1000" placeholder="主要設備（可不填）"></textarea><input name="certs" maxlength="500" placeholder="認證與實績（可不填）">'}
+  ${d?`<label>報價截止日（可不填）<input name="deadline" type="date" min="${today()}"></label>`:'<textarea name="equipment" maxlength="1000" placeholder="主要設備（可不填）"></textarea><input name="certs" maxlength="500" placeholder="認證與實績（可不填）"><input name="founded" type="number" min="1900" max="${new Date().getFullYear()}" step="1" placeholder="成立年份（西元，可不填）"><input name="staff" type="number" min="1" max="1000000" step="1" placeholder="員工人數（可不填）"><input name="moq" type="number" min="1" max="100000000" step="1" placeholder="最小訂量（件，可不填）"><input name="lead_days" type="number" min="1" max="3650" step="1" placeholder="一般交期（天，可不填）">'}
   ${d?'':'<input name="contact" required maxlength="200" placeholder="聯絡方式（登入會員看得到）">'}
   <button type="submit">${d?'發布需求':'登錄工廠'}</button>`;
 }
@@ -337,16 +346,45 @@ function specs(x){
   const items=[['製程',x.process],['材質',x.material],['數量',x.quantity&&Number(x.quantity).toLocaleString()+' 件'],['預算',x.budget&&'NT$ '+Number(x.budget).toLocaleString()]].filter(i=>i[1]);
   return items.length?`<p>${items.map(([k,v])=>`<span class="tag">${k}：${esc(v)}</span>`).join(' ')}</p>`:'';
 }
+let ratings={},reviews=[],reviewState={can:false,mine:null},cmp=new Map();
+const stars=n=>'★'.repeat(n)+'☆'.repeat(5-n);
+const rating=id=>ratings[id]?`<span class="stars">★ ${Number(ratings[id].average).toFixed(1)}</span>（${Number(ratings[id].reviews)} 則評價）`:'尚無評價';
+const facts=x=>[['成立',x.founded&&x.founded+' 年'],['員工',x.staff&&Number(x.staff).toLocaleString()+' 人'],['最小訂量',x.moq&&Number(x.moq).toLocaleString()+' 件'],['一般交期',x.lead_days&&x.lead_days+' 天']].filter(i=>i[1]);
+const factTags=x=>facts(x).length?`<p>${facts(x).map(([k,v])=>`<span class="tag">${k}：${esc(v)}</span>`).join(' ')}</p>`:'';
+function reviewBox(x){
+  const li=reviews.map(r=>`<li><span class="stars">${stars(Number(r.rating))}</span> <small>${new Date(r.created_at).toLocaleDateString('zh-TW')}</small><br>${esc(r.comment)}${reviewState.mine===r.id?` <button type="button" data-unreview="${Number(r.id)}">刪除我的評價</button>`:''}</li>`).join('');
+  const add=!user||x.owner===user.id||reviewState.mine?'':reviewState.can?`<details><summary>我要評價</summary><form data-review="${Number(x.id)}"><select name="rating" required aria-label="星等"><option value="">選擇星等</option>${[5,4,3,2,1].map(n=>`<option value="${n}">${stars(n)}</option>`).join('')}</select><textarea name="comment" required maxlength="500" placeholder="合作經驗：品質、交期、溝通（任何人都看得到，請勿填個資）"></textarea><button type="submit">送出評價</button></form></details>`:'<p><small>要評價這家工廠：它曾對你的需求報價，且你把該需求標為「已媒合」或「已完成」。</small></p>';
+  return `<h4>合作評價</h4><p>${rating(x.id)}</p><ul>${li}</ul>${add}<p><small>評價者曾在本站收到這家工廠的報價並自行標記成交；本站未查證實際交易。</small></p>`;
+}
+async function compare(){
+  const r=await sb.from('factories').select(FCOLS).in('id',[...cmp.keys()]);
+  if(r.error){say('比較失敗：'+r.error.message);return}
+  const rows=[['地區',x=>esc(x.place)],['驗證',x=>x.verified?'已驗證':'未驗證'],['評價',x=>rating(x.id)],['成立年份',x=>x.founded||'—'],['員工人數',x=>x.staff?Number(x.staff).toLocaleString():'—'],['最小訂量',x=>x.moq?Number(x.moq).toLocaleString()+' 件':'—'],['一般交期',x=>x.lead_days?Number(x.lead_days)+' 天':'—'],['主要設備',x=>esc(x.equipment||'—')],['認證（自述）',x=>esc(x.certs||'—')],['說明',x=>esc(x.detail)]];
+  dlgId=0;$('#dlg').classList.add('wide');
+  $('#dbody').innerHTML=`<h3>工廠比較</h3><div class="scroll"><table><tr><th></th>${r.data.map(x=>`<th><a href="#factory-${Number(x.id)}" data-open>${esc(x.title)}</a></th>`).join('')}</tr>${rows.map(([k,f])=>`<tr><th>${k}</th>${r.data.map(x=>`<td>${f(x)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  $('#dlg').showModal();
+}
+function cmpBar(){
+  $('#cmpbar').hidden=tab!=='factory'||!cmp.size||!!viewId();
+  $('#cmpbar span').textContent=`已選 ${cmp.size} 間：${[...cmp.values()].join('、')}`;
+  $('#cmpgo').disabled=cmp.size<2;
+}
+function chips(){
+  const cur=$('#proc').value;
+  $('#chips').hidden=!!viewId()&&tab==='factory';
+  $('#chips').innerHTML=['',...Object.keys(PROC)].map(k=>`<button type="button" data-chip="${k}" class="${k===cur?'on':''}" aria-pressed="${k===cur}">${k||'全部'}</button>`).join('');
+}
 function more(x,single){
   const talk=user&&x.owner!==user.id?`<button type="button" data-chat="${tab}:${Number(x.id)}:${esc(x.owner)}" data-title="${esc(x.title)}">傳訊息</button> `:'';
   let star=talk+(user?`<button type="button" data-fav="${Number(x.id)}" aria-pressed="${favs.has(tab+':'+x.id)}">${favs.has(tab+':'+x.id)?'★ 已收藏':'☆ 收藏'}</button> `:'');
   if(star)star=`<p>${star}</p>`;
-  if(tab==='demand')return `${specs(x)}${drawingButton(x)}${user&&x.owner===user.id?`<label>案件狀態 <select data-status="${Number(x.id)}">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===x.status?' selected':''}>${v}</option>`).join('')}</select></label>`:''}<p><small>${x.deadline?'報價截止：'+esc(x.deadline):'未設截止日'}・${Number(counts[x.id]||0)} 家已報價</small></p>${star}`;
+  const match=x.process||x.material?`<p><button type="button" data-match="${Number(x.id)}">找符合的工廠</button></p>`:'';
+  if(tab==='demand')return `${specs(x)}${match}${drawingButton(x)}${user&&x.owner===user.id?`<label>案件狀態 <select data-status="${Number(x.id)}">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===x.status?' selected':''}>${v}</option>`).join('')}</select></label>`:''}<p><small>${x.deadline?'報價截止：'+esc(x.deadline):'未設截止日'}・${Number(counts[x.id]||0)} 家已報價</small></p>${star}`;
   if(tab!=='factory')return star;
-  if(!single)return `<p><a href="#factory-${Number(x.id)}">查看介紹頁</a></p>${star}`;
+  if(!single)return `<p>${rating(x.id)}</p>${factTags(x)}<p><a href="#factory-${Number(x.id)}">查看介紹頁</a>　<button type="button" data-cmp="${Number(x.id)}" aria-pressed="${cmp.has(x.id)}">${cmp.has(x.id)?'✓ 已加入比較':'加入比較'}</button></p>${star}`;
   const li=extra.map(c=>`<li>${esc(c.title)}（${esc(c.start_date)} 至 ${esc(c.end_date)}）</li>`);
   const caps=li.slice(0,5).join('')+(li.length>5?`<li><details><summary>還有 ${li.length-5} 筆</summary><ul>${li.slice(5).join('')}</ul></details></li>`:'');
-  return `<h4>主要設備</h4><p>${esc(x.equipment||'未填寫')}</p><h4>認證與實績（工廠自述，本站未查證）</h4><p>${esc(x.certs||'未填寫')}</p><h4>此帳號發布的可接單產能</h4><ul>${caps||'<li>目前沒有</li>'}</ul>${gallery(x)}${verifyBox(x)}${star}`;
+  return `${factTags(x)}<p><button type="button" data-share="${Number(x.id)}">複製分享連結</button></p><h4>主要設備</h4><p>${esc(x.equipment||'未填寫')}</p><h4>認證與實績（工廠自述，本站未查證）</h4><p>${esc(x.certs||'未填寫')}</p><h4>此帳號發布的可接單產能</h4><ul>${caps||'<li>目前沒有</li>'}</ul>${gallery(x)}${reviewBox(x)}${verifyBox(x)}${star}`;
 }
 const STATUS={open:'開放報價',talking:'洽談中',matched:'已媒合',done:'已完成',cancelled:'已取消'};
 const ended=x=>closed(x)||!['open','talking'].includes(x.status);
@@ -376,6 +414,7 @@ async function stats(){
   $('#stats').hidden=!d.count&&!c.count;
 }
 const PER=12;
+const FCOLS='id,owner,title,place,detail,equipment,certs,verified,created_at,founded,staff,moq,lead_days';
 const PROC={'CNC 加工':/cnc|車削|車銑|銑削/i,'鈑金':/鈑金|折彎/,'雷射切割／雕刻':/雷射/,'射出成型':/射出/,'模具':/模具|模壓/,'3D 列印':/3d\s*列印/i,'壓鑄':/壓鑄/,'焊接':/焊/,'表面處理':/表面處理|陽極|噴塗|電鍍/};
 const MAT={'鋁':/鋁|alumin/i,'不鏽鋼':/不鏽鋼|不銹鋼/,'碳鋼／鋼材':/碳鋼|鋼材|鋼板|模具鋼/,'黃銅／銅':/銅/,'鋅合金':/鋅合金/,'鈦':/鈦/,'塑膠／樹脂':/塑膠|abs|pc|尼龍|壓克力|樹脂/i,'橡膠／矽膠':/橡|矽膠/,'木材':/木/};
 for(const [id,map,all] of [['#proc',PROC,'全部製程'],['#mat',MAT,'全部材質']])
@@ -405,7 +444,7 @@ async function fetchPage(t,favRows){
   const ids=hit.data.map(r=>r.id),count=+(hit.data[0]?.total||0);
   if(!ids.length)return {data:[],count};
   const child={demand:'bids',capacity:'inquiries'}[t],embed=t==='demand'?'bids(*),drawing_access(requester,approved)':`${child}(*)`;
-  const r=await sb.from(tables[t]).select(child&&user?`*,${embed}`:t==='factory'&&!user?'id,owner,title,place,detail,equipment,certs,verified,created_at':'*').in('id',ids);
+  const r=await sb.from(tables[t]).select(child&&user?`*,${embed}`:t==='factory'&&!user?FCOLS:'*').in('id',ids);
   if(r.error)return r;
   return {data:ids.map(id=>r.data.find(x=>x.id===id)).filter(Boolean),count};
 }
@@ -420,6 +459,7 @@ function draw(){
   $('#pager [data-step="-1"]').disabled=page<=1;
   $('#pager [data-step="1"]').disabled=page>=pages;
   $('#list').innerHTML=rows.map(x=>`<article class="card">${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small><p>${esc(x.detail)}</p>${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):user?`<p>聯絡：${link(x.contact)}</p>`:'<p><small>登入後可查看聯絡方式。</small></p>'}${user&&x.owner===user.id?`<button data-edit="${Number(x.id)}">編輯</button> <button data-del="${table}:${Number(x.id)}">刪除</button>`:''}</article>`).join('')||(busy?'<p>讀取中…</p>':'<p>目前沒有資料。</p>');
+  chips();cmpBar();
 }
 // 新回應提示：已讀時間只記在這台瀏覽器
 let latest='';
@@ -446,7 +486,7 @@ document.addEventListener('visibilitychange',refresh);
 let shown='';
 // 重畫清單時保留卡片內打到一半的內容、展開狀態與游標位置
 function redraw(){
-  const key=f=>f.dataset.demand?'d'+f.dataset.demand:'c'+f.dataset.capacity;
+  const key=f=>f.dataset.review?'r'+f.dataset.review:f.dataset.demand?'d'+f.dataset.demand:'c'+f.dataset.capacity;
   const saved={};let focus=null;
   document.querySelectorAll('#list form').forEach(f=>{
     saved[key(f)]={open:!!f.closest('details')?.open,values:[...f.elements].filter(el=>el.name).map(el=>[el.name,el.value])};
@@ -478,13 +518,18 @@ async function load(quiet){
   const caps=one?await sb.from('capacities').select('*').eq('owner',one.owner).gte('end_date',today()):{data:[]};
   const pics=one?(await bucket().list(`${one.owner}/${one.id}`,{sortBy:{column:'name',order:'asc'}})).data||[]:[];
   const asked=!!(one&&user&&one.owner===user.id&&(await sb.from('factory_verifications').select('factory_id').eq('factory_id',one.id)).data?.length);
+  const rate=t==='factory'?(await sb.rpc('factory_ratings')).data||[]:[];
+  const said=one?(await sb.from('reviews').select('id,rating,comment,created_at').eq('factory_id',one.id).order('created_at',{ascending:false}).limit(50)).data||[]:[];
+  const state={can:false,mine:null};
+  if(one&&user){const [a,b]=await Promise.all([sb.rpc('can_review',{p_factory:one.id}),sb.rpc('my_review',{p_factory:one.id})]);state.can=a.data===true;state.mine=b.data??null}
   if(n!==seq)return;
   favs=new Set((f.data||[]).map(r=>r.kind+':'+r.item_id));
   counts=Object.fromEntries((c.data||[]).map(r=>[r.demand_id,r.factories]));
   extra=caps.data||[];
   drawings=Object.fromEntries(d.map(r=>[r.demand_id,r.files]));
   photos=pics.map(p=>p.name);applied=asked;
-  const sig=JSON.stringify([res.count,page,p.data,d,t,data,c.data,f.data,caps.data,pics,asked,user?.id,today()]);
+  ratings=Object.fromEntries(rate.map(r=>[r.factory_id,r]));reviews=said;reviewState=state;
+  const sig=JSON.stringify([res.count,page,p.data,d,t,data,c.data,f.data,caps.data,pics,asked,user?.id,today(),rate,said,state]);
   if(quiet&&sig===shown)return;
   shown=sig;
   rows=data||[];total=res.count||0;busy=false;regions((p.data||[]).map(r=>r.place));quiet?redraw():draw();stats();
@@ -544,9 +589,10 @@ document.addEventListener('submit',async e=>{
       if(error)dsay('申請失敗：'+error.message);else await openDrawings(+f.dataset.ask);
       btn.disabled=false;return;
     }
-    if(f.dataset.verify)({error}=await sb.from('factory_verifications').insert({...v,factory_id:+f.dataset.verify}));
+    if(f.dataset.review)({error}=await sb.from('reviews').insert({factory_id:+f.dataset.review,rating:+v.rating,comment:v.comment}));
+    else if(f.dataset.verify)({error}=await sb.from('factory_verifications').insert({...v,factory_id:+f.dataset.verify}));
     else if(f.id==='add'){
-      for(const k of ['deadline','quantity','budget'])if(v[k]==='')v[k]=null;
+      for(const k of ['deadline','quantity','budget','founded','staff','moq','lead_days'])if(v[k]==='')v[k]=null;
       if(v.end_date<v.start_date)error={message:'迄日不能早於起日'};
       else if(editing){
         const r=await sb.from(tables[tab]).update(v).eq('id',editing).select('id');
@@ -587,7 +633,36 @@ document.addEventListener('change',async e=>{
 });
 document.addEventListener('click',async e=>{
   if(e.target.dataset.drawings){openDrawings(+e.target.dataset.drawings);return}
-  if(e.target.closest('#dlg')){dialogClick(e.target);return}
+  if(e.target.closest('#dlg')){if(e.target.hasAttribute('data-open'))$('#dlg').close();else dialogClick(e.target);return}
+  const chip=e.target.dataset.chip;
+  if(chip!==undefined){if(!sb)return;$('#proc').value=chip;chips();load();return}
+  if(e.target.dataset.cmp){
+    const id=+e.target.dataset.cmp;
+    if(cmp.has(id))cmp.delete(id);
+    else if(cmp.size>=3){say('一次最多比較 3 間工廠。');return}
+    else cmp.set(id,rows.find(r=>r.id===id)?.title||'工廠');
+    redraw();return;
+  }
+  if(e.target.id==='cmpgo'){compare();return}
+  if(e.target.id==='cmpclear'){cmp.clear();redraw();return}
+  if(e.target.dataset.share){
+    const url=location.origin+location.pathname+'#factory-'+Number(e.target.dataset.share);
+    try{await navigator.clipboard.writeText(url);say('已複製連結：'+url)}catch{say('請手動複製：'+url)}
+    return;
+  }
+  if(e.target.dataset.match){
+    const x=rows.find(r=>r.id===+e.target.dataset.match);if(!x)return;
+    for(const id of ['#q','#region','#sort'])$(id).value='';
+    $('#mine').checked=$('#favonly').checked=false;
+    $('#proc').value=PROC[x.process]?x.process:'';$('#mat').value=MAT[x.material]?x.material:'';
+    document.querySelector('[data-t=factory]').click();
+    say('已依這則需求的製程與材質篩選工廠。按「清除篩選」可看全部。');$('nav').scrollIntoView();return;
+  }
+  if(e.target.dataset.unreview){
+    if(!confirm('確定要刪除這則評價？'))return;
+    const {error}=await sb.from('reviews').delete().eq('id',+e.target.dataset.unreview);
+    if(error)say('刪除失敗：'+error.message);load();return;
+  }
   if(e.target.dataset.photo){
     if(!confirm('確定要刪除這張照片？'))return;
     const {error}=await bucket().remove([e.target.dataset.photo]);
@@ -629,7 +704,10 @@ $('#forgot').onclick=async e=>{
 $('#open').style.marginTop='12px';
 $('#open').onclick=()=>{const on=$('#add').hidden;if(!on&&editing)form();else showForm(on)};
 $('#signin').onclick=()=>{const on=$('#auth').hidden;showAuth(on);if(on){$('#auth').scrollIntoView({behavior:'smooth'});$('#auth').elements.email.focus({preventScroll:true})}};
-$('#dlg').onclose=()=>{dlgId=0};
+$('#dlg').onclose=()=>{dlgId=0;$('#dlg').classList.remove('wide')};
+$('#proc').addEventListener('change',chips);
+$('#clear').addEventListener('click',chips);
+chips();
 $('#out').onclick=()=>sb.auth.signOut();
 
 if(!window.supabase||!SUPABASE_URL||!SUPABASE_KEY){say('網站尚未完成資料庫設定。')}
