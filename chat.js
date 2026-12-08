@@ -89,7 +89,7 @@
     if(error){err('傳送失敗：'+error.message);return}
     form.elements.body.value='';await refresh();
   });
-  form.elements.body.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
+  form.elements.body.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!matchMedia('(pointer: coarse)').matches){e.preventDefault();form.requestSubmit()}};
   // 開著視窗每 4 秒更新，關著每 20 秒檢查新訊息
   let ticks=0;
   setInterval(()=>{ticks++;if((user?.id||null)!==owner||(!document.hidden&&(!box.hidden||ticks%5===0)))refresh()},4000);
