@@ -21,7 +21,7 @@
     if(!m.image)return `<p>${link(m.body)}</p>`;
     const u=urls.get(m.image)?.url;
     const pic=u?`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="對話中的圖片"></a>`:'<p><small>圖片已刪除或無法讀取</small></p>';
-    return pic+(m.body==='[圖片]'?'':`<p>${link(m.body)}</p>`)+(u&&mine?`<button type="button" class="link" data-unsend="${esc(m.image)}">刪除圖片</button>`:'');
+    return pic+(m.body==='[圖片]'?'':`<p>${link(m.body)}</p>`)+(u?`<span class="picact"><button type="button" class="link" data-mark="${esc(m.image)}">標註回覆</button>${mine?`<button type="button" class="link" data-unsend="${esc(m.image)}">刪除圖片</button>`:''}</span>`:'');
   }
   const err=t=>{$('#chaterr').textContent=t;$('#chaterr').hidden=!t};
   const key=()=>'factorylink-chat-'+user.id;
@@ -33,6 +33,7 @@
   function reset(){
     chats=[];last={};current=0;target=null;shown='';owner=user?.id||null;urls.clear();
     box.hidden=true;body.innerHTML='';form.reset();err('');
+    document.querySelector('#ink')?.close();
     btn.hidden=!user;btn.textContent='訊息';
   }
   async function refresh(){
@@ -84,6 +85,12 @@
   $('#chatclose').onclick=()=>{box.hidden=true};
   $('#chatback').onclick=()=>{current=0;target=null;form.reset();show()};
   body.onclick=async e=>{
+    const mark=e.target.dataset.mark;
+    if(mark){
+      const r=await pics().download(mark);
+      if(r.error){err('讀取圖片失敗：'+r.error.message);return}
+      err('');await openInk(r.data);return;
+    }
     const gone=e.target.dataset.unsend;
     if(gone){
       if(!confirm('確定要刪除這張圖片？對方已下載的無法收回。'))return;
@@ -117,15 +124,74 @@
     if(error){err('傳送失敗：'+error.message);return}
     form.elements.body.value='';await refresh();
   });
-  // 選好圖片就直接傳送；輸入框裡的文字會一起送出
-  const file=$('#chatfile');
+  // 圖片先進標註畫面，按「送出」才上傳
+  document.body.insertAdjacentHTML('beforeend',`<dialog id="ink" aria-label="標註圖片"><div class="inkbar" role="group" aria-label="工具">
+<button type="button" data-tool="pen">畫筆</button><button type="button" data-tool="box">框選</button><button type="button" data-tool="text">文字</button>
+<button type="button" data-ink="#d62828" aria-label="紅色"></button><button type="button" data-ink="#1769e0" aria-label="藍色"></button><button type="button" data-ink="#111111" aria-label="黑色"></button>
+<button type="button" id="inkundo">復原</button></div>
+<input id="inktext" maxlength="40" placeholder="先打字，再點圖上要放的位置" aria-label="標註文字" hidden>
+<canvas id="inkpad"></canvas><p id="inkmsg" role="status"></p>
+<div class="chatactions"><button type="button" id="inkcancel">取消</button><button type="button" id="inksend" class="on">送出</button></div></dialog>`);
+  const ink=$('#ink'),pad=$('#inkpad'),pen=pad.getContext('2d'),note=$('#inktext'),file=$('#chatfile');
+  let base=null,marks=[],drawing=null,tool='pen',color='#d62828';
+  const pick=()=>{
+    ink.querySelectorAll('[data-tool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===tool));
+    ink.querySelectorAll('[data-ink]').forEach(b=>{b.style.background=b.dataset.ink;b.setAttribute('aria-pressed',b.dataset.ink===color)});
+    note.hidden=tool!=='text';
+  };
+  function paint(){
+    pen.drawImage(base,0,0,pad.width,pad.height);
+    const size=Math.max(pad.width,pad.height);
+    for(const m of marks){
+      pen.strokeStyle=pen.fillStyle=m.color;pen.lineWidth=Math.max(2,size/200);pen.lineCap=pen.lineJoin='round';
+      const [a,z]=[m.points[0],m.points.at(-1)];
+      if(m.tool==='text'){
+        pen.font=`bold ${Math.max(14,size/28)}px sans-serif`;pen.textBaseline='middle';
+        pen.save();pen.strokeStyle='#fff';pen.lineWidth=Math.max(3,size/150);pen.strokeText(m.text,a[0],a[1]);pen.restore();
+        pen.fillText(m.text,a[0],a[1]);
+      }else if(m.tool==='box')pen.strokeRect(a[0],a[1],z[0]-a[0],z[1]-a[1]);
+      else{pen.beginPath();pen.moveTo(a[0],a[1]);for(const p of m.points)pen.lineTo(p[0],p[1]);pen.stroke()}
+    }
+  }
+  async function openInk(source){
+    try{base=await createImageBitmap(source)}catch{err('無法讀取這個圖片檔。');return}
+    const r=Math.min(1,1600/Math.max(base.width,base.height));
+    pad.width=Math.round(base.width*r);pad.height=Math.round(base.height*r);
+    marks=[];drawing=null;tool='pen';note.value='';$('#inkmsg').textContent='';$('#inksend').disabled=false;
+    pick();pen.fillStyle='#fff';pen.fillRect(0,0,pad.width,pad.height);paint();
+    ink.showModal();
+  }
+  const at=e=>{const r=pad.getBoundingClientRect();return [(e.clientX-r.left)*pad.width/r.width,(e.clientY-r.top)*pad.height/r.height]};
+  pad.onpointerdown=e=>{
+    e.preventDefault();
+    if(tool==='text'){
+      const text=note.value.trim();
+      if(!text){$('#inkmsg').textContent='請先在上方輸入文字。';note.focus();return}
+      marks.push({tool,color,text,points:[at(e)]});$('#inkmsg').textContent='';paint();return;
+    }
+    pad.setPointerCapture(e.pointerId);
+    drawing={tool,color,points:[at(e)]};marks.push(drawing);
+  };
+  pad.onpointermove=e=>{if(!drawing)return;drawing.points.push(at(e));paint()};
+  pad.onpointerup=pad.onpointercancel=()=>{drawing=null};
+  ink.onclick=e=>{
+    if(e.target.dataset.tool){tool=e.target.dataset.tool;pick()}
+    else if(e.target.dataset.ink){color=e.target.dataset.ink;pick()}
+    else if(e.target.id==='inkundo'){marks.pop();pen.fillStyle='#fff';pen.fillRect(0,0,pad.width,pad.height);paint()}
+    else if(e.target.id==='inkcancel')ink.close();
+    else if(e.target.id==='inksend')send();
+  };
   file.onchange=async()=>{
-    const f=file.files[0];if(!f||!user)return;
-    const text=form.elements.body.value.trim(),name=form.elements.name.value.trim();
-    if(target&&!name){err('請先填你的公司或姓名，再選圖片。');file.value='';form.elements.name.focus();return}
-    file.disabled=true;err('圖片上傳中…');
+    const f=file.files[0];file.value='';
+    if(!f||!user)return;
+    if(target&&!form.elements.name.value.trim()){err('請先填你的公司或姓名，再選圖片。');form.elements.name.focus();return}
+    err('');await openInk(f);
+  };
+  async function send(){
+    const text=form.elements.body.value.trim(),name=form.elements.name.value.trim(),btn=$('#inksend');
+    btn.disabled=true;$('#inkmsg').textContent='上傳中…';
     try{
-      const blob=await shrink(f);
+      const blob=await new Promise(ok=>pad.toBlob(ok,'image/jpeg',0.85));
       if(target){
         const r=await sb.rpc('start_chat',{p_kind:target.kind,p_id:target.id,p_name:name});
         if(r.error)throw r.error;
@@ -136,10 +202,9 @@
       if(up.error)throw up.error;
       const {error}=await sb.from('messages').insert({chat_id:chat,body:text||'[圖片]',image:path});
       if(error){await pics().remove([path]);throw error}
-      form.elements.body.value='';err('');await refresh();
-    }catch(x){err('圖片傳送失敗：'+(x.message||'無法讀取這個圖片檔'))}
-    file.disabled=false;file.value='';
-  };
+      form.elements.body.value='';ink.close();await refresh();
+    }catch(x){$('#inkmsg').textContent='傳送失敗：'+(x.message||'請稍後再試');btn.disabled=false}
+  }
   form.elements.body.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!matchMedia('(pointer: coarse)').matches){e.preventDefault();form.requestSubmit()}};
   // 開著視窗每 4 秒更新，關著每 20 秒檢查新訊息
   let ticks=0;

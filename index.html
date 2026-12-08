@@ -220,7 +220,16 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 }
 .msg img{display:block;max-width:100%;max-height:220px;border-radius:10px;border:1px solid var(--line)}
 .msg.mine img{margin-left:auto}
-.msg.mine button.link{display:block;margin-left:auto;font-size:.8rem}
+.picact{display:flex;gap:12px;font-size:.8rem}.msg.mine .picact{justify-content:flex-end}
+#ink{width:min(720px,calc(100% - 16px));max-height:calc(100% - 16px);padding:10px}
+.inkbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.inkbar button{padding:6px 12px;min-height:40px}
+.inkbar [data-tool][aria-pressed=true]{background:var(--accent);color:#fff}
+.inkbar [data-ink]{width:40px;padding:0;border:3px solid #fff;box-shadow:0 0 0 1px var(--line);border-radius:50%}
+.inkbar [data-ink][aria-pressed=true]{box-shadow:0 0 0 3px #111}
+#inktext{margin-bottom:6px;font-size:16px}
+#inkpad{display:block;margin:auto;max-width:100%;max-height:60vh;touch-action:none;cursor:crosshair;border:0;outline:1px solid var(--line)}
+#inkmsg{margin:4px 0;font-size:.9rem;min-height:1.4em}
 .chatactions{display:flex;gap:8px}.chatactions button{flex:1}
 .attach{display:flex;align-items:center;padding:6px 14px;border:1px solid var(--accent);border-radius:6px;color:var(--accent);cursor:pointer;white-space:nowrap;position:relative}
 .attach input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
@@ -840,7 +849,7 @@ else{
   sb.auth.onAuthStateChange((event,s)=>setTimeout(()=>{if(event==='PASSWORD_RECOVERY')$('#reset').hidden=false;if(event==='SIGNED_OUT')$('#reset').hidden=true;session(s)},0));
 }
 </script>
-<script src="chat.js?3"></script>
+<script src="chat.js?4"></script>
 <script src="ai.js?4"></script>
 </body>
 </html>
