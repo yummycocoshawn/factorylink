@@ -178,6 +178,11 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 .owner{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
 .owner button[data-del]{margin:0}
 #intro{margin-top:24px}
+#list .quotes,#list .quotes tbody,#list .quotes tr,#list .quotes td{display:block;width:100%}
+#list .quotes tr:first-child{display:none}
+#list .quotes tr{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:8px 0}
+#list .quotes td{display:flex;flex-wrap:wrap;gap:4px 8px;border:0;padding:2px 0}
+#list .quotes td::before{content:attr(data-th);min-width:3em;color:#5b6965}
 @media(max-width:760px){
   #top .bar{grid-template-columns:1fr auto;gap:8px;padding:8px 12px}
   #top .brand span{display:none}
