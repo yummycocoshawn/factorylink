@@ -199,6 +199,25 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
   #toolbar #open{margin-left:auto}
   #cmpbar{top:108px}
 }
+#auth button[value=up]{background:#fff;color:var(--cta)}
+@media(max-width:760px){
+  input,select,textarea,#filters select,#sort{font-size:16px}
+  #chips{scrollbar-width:none;margin-top:8px}#chips::-webkit-scrollbar{display:none}
+  #chips button{min-height:40px}
+  #list .card button,#toolbar button,#toolbar select,#who button,#cmpbar button,#back a{min-height:40px}
+  #back a{display:inline-flex;align-items:center}
+  summary{padding-top:8px;padding-bottom:8px}
+  #total{flex-basis:100%;order:2}
+  #sortwrap{font-size:0}#sort{max-width:150px}
+  #toolbar #open{margin-left:auto}
+  #news{margin:0 0 8px;display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:.9rem}
+  #news button{flex:none;padding:6px 10px}
+  #aibtn,#chatbtn{padding:9px 14px;font-size:.9rem;bottom:10px}
+  #aibtn{left:10px}#chatbtn{right:10px}
+  #dbody table{min-width:0;table-layout:fixed;font-size:.8rem}
+  #dbody th,#dbody td{padding:5px 3px;overflow-wrap:anywhere}
+  #dbody tr>*:first-child{width:4.6em}
+}
 </style>
 </head>
 <body>
