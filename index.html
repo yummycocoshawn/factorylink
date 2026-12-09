@@ -245,6 +245,7 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 .note-row b{color:var(--cta);font-size:.85rem}
 .badge.new{background:#d62828;color:#fff}
 .row .unread{justify-self:start;background:#d62828;color:#fff;border-radius:99px;padding:0 8px;font-size:.75rem}
+#chat header #chatdrop{font-size:.8rem;border:1px solid #fff6;border-radius:6px;padding:2px 8px}
 </style>
 </head>
 <body>
@@ -920,7 +921,7 @@ else{
   sb.auth.onAuthStateChange((event,s)=>setTimeout(()=>{if(event==='PASSWORD_RECOVERY')$('#reset').hidden=false;if(event==='SIGNED_OUT')$('#reset').hidden=true;session(s)},0));
 }
 </script>
-<script src="chat.js?5"></script>
+<script src="chat.js?6"></script>
 <script src="ai.js?4"></script>
 </body>
 </html>

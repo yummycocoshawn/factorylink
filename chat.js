@@ -1,7 +1,7 @@
 // 站內聊天視窗。使用 index.html 的 sb、user、esc、link、$
 (()=>{
   document.body.insertAdjacentHTML('beforeend',`<button type="button" id="chatbtn" aria-controls="chat" hidden>訊息</button>
-<aside id="chat" aria-label="訊息" hidden><header><button type="button" id="chatback" hidden aria-label="回對話清單">←</button><strong id="chattitle"></strong><button type="button" id="chatclose" aria-label="關閉">✕</button></header>
+<aside id="chat" aria-label="訊息" hidden><header><button type="button" id="chatback" hidden aria-label="回對話清單">←</button><strong id="chattitle"></strong><button type="button" id="chatdrop" hidden>移除對話</button><button type="button" id="chatclose" aria-label="關閉">✕</button></header>
 <div id="chatbody"></div><p id="chaterr" role="status" hidden></p>
 <form id="chatform" hidden><input name="name" maxlength="100" placeholder="你的公司或姓名（對方會看到）"><textarea name="body" maxlength="1000" rows="2" required placeholder="輸入訊息"></textarea><div class="chatactions"><label class="attach">傳圖片<input type="file" id="chatfile" accept="image/*"></label><button type="submit">傳送</button></div></form></aside>`);
   const box=$('#chat'),body=$('#chatbody'),form=$('#chatform'),btn=$('#chatbtn');
@@ -18,10 +18,11 @@
   }
   function bubble(m){
     const mine=m.sender===user.id;
-    if(!m.image)return `<p>${link(m.body)}</p>`;
+    const retract=mine?`<button type="button" class="link" data-retract="${Number(m.id)}" data-img="${esc(m.image||'')}">收回</button>`:'';
+    if(!m.image)return `<p>${link(m.body)}</p>`+(mine?`<span class="picact">${retract}</span>`:'');
     const u=urls.get(m.image)?.url;
     const pic=u?`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="對話中的圖片"></a>`:'<p><small>圖片已刪除或無法讀取</small></p>';
-    return pic+(m.body==='[圖片]'?'':`<p>${link(m.body)}</p>`)+(u?`<span class="picact"><button type="button" class="link" data-mark="${esc(m.image)}">標註回覆</button>${mine?`<button type="button" class="link" data-unsend="${esc(m.image)}">刪除圖片</button>`:''}</span>`:'');
+    return pic+(m.body==='[圖片]'?'':`<p>${link(m.body)}</p>`)+`<span class="picact">${u?`<button type="button" class="link" data-mark="${esc(m.image)}">標註回覆</button>`:''}${u&&mine?`<button type="button" class="link" data-unsend="${esc(m.image)}">刪除圖片</button>`:''}${retract}</span>`;
   }
   const err=t=>{$('#chaterr').textContent=t;$('#chaterr').hidden=!t};
   const key=()=>'factorylink-chat-'+user.id;
@@ -47,18 +48,22 @@
     if(!sb||(user?.id||null)!==owner)reset();
     if(!user)return;
     const uid=user.id;
-    const [c,m]=await Promise.all([sb.from('chats').select('*'),sb.from('messages').select('id,chat_id,sender,body,created_at').order('id',{ascending:false}).limit(500)]);
+    const [c,m,h]=await Promise.all([sb.from('chats').select('*'),sb.from('messages').select('id,chat_id,sender,body,created_at').order('id',{ascending:false}).limit(500),sb.from('chat_hidden').select('chat_id,hidden_at')]);
     if(user?.id!==uid||c.error||m.error)return;
     last={};for(const x of m.data)last[x.chat_id]??=x;
-    chats=c.data.filter(x=>last[x.id]).sort((p,q)=>last[q.id].id-last[p.id].id);
+    const hid=Object.fromEntries((h.data||[]).map(x=>[x.chat_id,Date.parse(x.hidden_at)]));
+    const visible=x=>last[x.id]&&!(hid[x.id]&&Date.parse(last[x.id].created_at)<=hid[x.id]);
+    chats=c.data.filter(visible).sort((p,q)=>last[q.id].id-last[p.id].id);
     const read=seen();counts={};
-    for(const x of m.data)if(x.sender!==uid&&x.id>(read[x.chat_id]||0))counts[x.chat_id]=(counts[x.chat_id]||0)+1;
+    const shownIds=new Set(chats.map(x=>x.id));
+    for(const x of m.data)if(shownIds.has(x.chat_id)&&x.sender!==uid&&x.id>(read[x.chat_id]||0))counts[x.chat_id]=(counts[x.chat_id]||0)+1;
     // 分頁在背景時不重畫，避免沒看到就被標成已讀
     if(!box.hidden&&!document.hidden)await render();
     badge();
   }
   async function render(){
     $('#chatback').hidden=!current&&!target;
+    $('#chatdrop').hidden=!current;
     form.hidden=!current&&!target;
     form.elements.name.hidden=!target;form.elements.name.required=!!target;
     if(target){
@@ -91,8 +96,23 @@
 
   btn.onclick=()=>{if(box.hidden){current=0;target=null;show()}else box.hidden=true};
   $('#chatclose').onclick=()=>{box.hidden=true};
+  $('#chatdrop').onclick=async()=>{
+    if(!current||!confirm('從你的清單移除這個對話？對方那邊仍會保留；對方之後傳新訊息時，對話會重新出現。'))return;
+    const {error}=await sb.rpc('hide_chat',{p_chat:current});
+    if(error){err('移除失敗：'+error.message);return}
+    current=0;target=null;form.reset();shown='';await show();
+  };
   $('#chatback').onclick=()=>{current=0;target=null;form.reset();show()};
   body.onclick=async e=>{
+    const retract=e.target.dataset.retract;
+    if(retract){
+      if(!confirm('確定要收回這則訊息？對方已經看過的無法收回。'))return;
+      const img=e.target.dataset.img;
+      if(img){const r=await pics().remove([img]);if(r.error){err('收回失敗：'+r.error.message);return}urls.delete(img)}
+      const {data,error}=await sb.from('messages').delete().eq('id',+retract).select('id');
+      if(error||!data.length){err('收回失敗：'+(error?.message||'沒有權限'));return}
+      err('');shown='';await refresh();await render();return;
+    }
     const mark=e.target.dataset.mark;
     if(mark){
       const r=await pics().download(mark);
