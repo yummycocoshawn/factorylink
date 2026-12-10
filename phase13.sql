@@ -68,7 +68,7 @@ begin
       exists (select 1 from public.banned x where x.user_id = t.who),
       -- 被檢舉的對話只給管理者看對方最近 10 則
       case when t.kind = 'chat' then (select string_agg(m.body, E'\n' order by m.id) from (
-        select id, body from public.messages where chat_id = t.item_id and sender = t.who order by id desc limit 10) m) end,
+        select g.id, g.body from public.messages g where g.chat_id = t.item_id and g.sender = t.who order by g.id desc limit 10) m) end,
       t.created_at
     from t order by t.created_at;
 end $$;
