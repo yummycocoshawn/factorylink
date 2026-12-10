@@ -251,6 +251,9 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 #trust ul{padding-left:0;list-style:none}
 .vrow{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0}
 @media(max-width:760px){#top .account{gap:5px}#top .account button{padding-left:9px;padding-right:9px;font-size:.85rem}#top .brand{font-size:1.05rem}}
+#bverify label{display:grid;gap:2px;font-size:.9rem}
+#bverify label.agree{display:flex;gap:8px;align-items:flex-start}
+#bverify{padding:0;margin:8px 0}
 </style>
 </head>
 <body>
@@ -323,8 +326,8 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 <summary><strong>第一次使用？看這裡</strong></summary>
 <p>FactoryLink 讓需要加工的買家和能接單的工廠直接找到彼此。</p>
 <div class="steps">
-<div><h2>我是買家</h2><ol><li>註冊並登入</li><li>在「買家需求與競價」發布需求，等工廠報價</li><li>或到「找工廠」「閒置產能」主動聯絡</li></ol></div>
-<div><h2>我是工廠</h2><ol><li>註冊並登入</li><li>在「找工廠」登錄工廠資料</li><li>對買家需求報價，或發布閒置產能</li></ol></div>
+<div><h2>我是買家</h2><ol><li>註冊並登入，登記公司資質等待審核</li><li>在「買家需求與競價」發布需求，等工廠報價</li><li>或到「找工廠」「閒置產能」主動聯絡</li></ol></div>
+<div><h2>我是工廠</h2><ol><li>註冊並登入，登記公司資質等待審核</li><li>在「找工廠」登錄工廠資料</li><li>對買家需求報價，或發布閒置產能</li></ol></div>
 </div>
 <p><small>需求、閒置產能與工廠基本資料任何人都看得到；聯絡方式要登入才看得到；報價、洽詢與站內訊息只有雙方看得到。本站不經手款項。只有標示「已驗證」的工廠經過管理者人工查核，其他會員身分未查證，交易前請自行確認對方。</small></p>
 </details>
@@ -937,6 +940,6 @@ else{
 </script>
 <script src="chat.js?6"></script>
 <script src="ai.js?4"></script>
-<script src="trust.js?1"></script>
+<script src="trust.js?2"></script>
 </body>
 </html>
