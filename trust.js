@@ -14,6 +14,9 @@
   // status：null 尚未讀到、'none' 未申請、pending、approved、rejected；管理者視為 approved
   let status=null;
   function banner(){
+    const ok=!!user&&status==='approved';
+    $('#verifybtn').textContent=ok?'已認證':'認證';
+    $('#verifybtn').classList.toggle('ok',ok);
     const show=!!user&&!!status&&status!=='approved';
     $('#need').hidden=!show;
     $('#need span').textContent=status==='pending'?'公司認證審核中，通過後才能使用聊天、AI、發布與報價等功能。':status==='rejected'?'公司認證未通過，請重新填寫。':'完成公司認證後，才能使用聊天、AI、發布與報價等功能。';
