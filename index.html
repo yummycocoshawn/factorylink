@@ -251,7 +251,7 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 .note-row b{color:var(--cta);font-size:.85rem}
 .badge.new{background:#d62828;color:#fff}
 .row .unread{justify-self:start;background:#d62828;color:#fff;border-radius:99px;padding:0 8px;font-size:.75rem}
-#chat header #chatdrop{font-size:.8rem;border:1px solid #fff6;border-radius:6px;padding:2px 8px}
+#chat header #chatdrop,#chat header #chatreport{font-size:.8rem;border:1px solid #fff6;border-radius:6px;padding:4px 8px;white-space:nowrap;min-height:32px}
 #who #verifybtn,#who #adminbtn{position:relative}
 #adminbtn[data-count]::after{position:absolute;top:-6px;right:-6px;margin:0}
 #trust ul{padding-left:0;list-style:none}
@@ -278,6 +278,10 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 .steps li{padding:2px 8px;border-radius:99px;background:#e7ebea;color:#5b6965}
 .steps li.done{background:#e3f1e6;color:#1c6b34;font-weight:700}
 @media(max-width:600px){#toolbar #open{flex-basis:100%}}
+.qact{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.qact:empty{display:none}
+.qact br{display:none}
+.quotes button[data-pick]{background:var(--cta);border-color:var(--cta);color:#fff;font-weight:700}
 </style>
 </head>
 <body>
@@ -433,7 +437,7 @@ function bids(x){
   const mine=x.owner===user.id;
   const list=[...(x.bids||[])].sort((p,q)=>p.price-q.price);
   const low=Math.min(...list.map(q=>q.price)),fast=Math.min(...list.map(q=>q.days)),many=list.length>1;
-  const trs=list.map(q=>`<tr><td data-th="工廠">${esc(q.name)}${x.updated_at&&Date.parse(x.updated_at)>Date.parse(q.created_at)?'<br><mark>出價後需求有修改，請重新確認</mark>':''}</td><td data-th="總價">NT$ ${Number(q.price).toLocaleString()}${many&&q.price===low?' <span class="badge">最低價</span>':''}</td><td data-th="交期">${Number(q.days)} 天${many&&q.days===fast?' <span class="badge">最快</span>':''}</td><td data-th="聯絡">${link(q.contact)}${mine&&['open','talking'].includes(x.status)?`<br><button type="button" data-pick="${Number(q.id)}">選這家</button>`:''}${mine?`<br><button type="button" data-chat="bid:${Number(q.id)}:${esc(q.owner)}" data-title="${esc(q.name)}">傳訊息</button>`:''}${q.owner===user.id?`<br><button data-del="bids:${Number(q.id)}">撤回</button>`:''}</td></tr>`).join('');
+  const trs=list.map(q=>`<tr><td data-th="工廠">${esc(q.name)}${x.updated_at&&Date.parse(x.updated_at)>Date.parse(q.created_at)?'<br><mark>出價後需求有修改，請重新確認</mark>':''}</td><td data-th="總價">NT$ ${Number(q.price).toLocaleString()}${many&&q.price===low?' <span class="badge">最低價</span>':''}</td><td data-th="交期">${Number(q.days)} 天${many&&q.days===fast?' <span class="badge">最快</span>':''}</td><td data-th="聯絡"><div><div>${link(q.contact)}</div><div class="qact">${mine&&['open','talking'].includes(x.status)?`<br><button type="button" data-pick="${Number(q.id)}">選這家</button>`:''}${mine?`<br><button type="button" data-chat="bid:${Number(q.id)}:${esc(q.owner)}" data-title="${esc(q.name)}">傳訊息</button>`:''}${q.owner===user.id?`<br><button data-del="bids:${Number(q.id)}">撤回</button>`:''}</div></div></td></tr>`).join('');
   const table=list.length?`<div class="scroll"><table class="quotes"><tr><th>工廠</th><th>總價</th><th>交期</th><th>聯絡</th></tr>${trs}</table></div>`:'<p><small>尚無</small></p>';
   if(mine)return `<details class="fold" data-key="bid${Number(x.id)}"><summary>收到的報價（${list.length}）</summary>${table}</details>`;
   return (list.length?`<div class="fold"><strong>我的報價</strong>${table}</div>`:'')+(ended(x)?'<p><small>此需求目前不接受報價。</small></p>':`<details class="act"><summary>我要報價</summary><form data-demand="${Number(x.id)}">
