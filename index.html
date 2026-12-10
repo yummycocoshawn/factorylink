@@ -257,6 +257,8 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 #need{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 #who #verifybtn.ok{background:#e3f1e6;border-color:#1c6b34;color:#1c6b34}
 #auth,#auth input{scroll-margin-top:140px}
+#myposts.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+@media(max-width:600px){#toolbar #myposts{margin-left:auto}#toolbar #myposts:not([hidden])~#open{margin-left:0}}
 </style>
 </head>
 <body>
@@ -317,6 +319,7 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 <div id="toolbar">
 <p id="total" role="status"></p>
 <label id="sortwrap">排序 <select id="sort"><option value="">最新發布</option><option value="old">最早發布</option><option value="soon">日期近的優先</option><option value="few">報價較少的優先</option></select></label>
+<button type="button" id="myposts" aria-pressed="false" hidden>我的發布</button>
 <button type="button" id="open" aria-controls="add" aria-expanded="false" hidden></button>
 </div>
 <form id="add" hidden></form>
@@ -574,15 +577,19 @@ const MAT={'鋁':/鋁|alumin/i,'不鏽鋼':/不鏽鋼|不銹鋼/,'碳鋼／鋼�
 for(const [id,map,all] of [['#proc',PROC,'全部製程'],['#mat',MAT,'全部材質']])
   $(id).innerHTML=`<option value="">${all}</option>`+Object.keys(map).map(k=>`<option>${k}</option>`).join('');
 let page=1,pageKey='',total=0,busy=true,typing=0;
+// 「我的發布」：三個分頁都只列自己發布的
+let myPosts=false;
+function setMyPosts(on){myPosts=on;$('#myposts').classList.toggle('on',on);$('#myposts').setAttribute('aria-pressed',on);$('#myposts').textContent=on?'✓ 我的發布':'我的發布'}
 // 打字時稍等一下再查詢
 const search=()=>{clearTimeout(typing);typing=setTimeout(()=>load(),300)};
 async function fetchPage(t,favRows){
-  const single=t==='factory'?viewId():0,onlyFav=!!user&&$('#favonly').checked,onlyMine=!!user&&$('#mine').checked;
+  const single=t==='factory'?viewId():0,onlyFav=!!user&&$('#favonly').checked,own=!!user&&myPosts,onlyMine=!!user&&$('#mine').checked&&!own;
   const args={p_kind:t,p_today:today()};
   if(single)args.p_ids=[single];
   else{
     Object.assign(args,{p_q:$('#q').value.trim(),p_region:$('#region').value,p_proc:PROC[$('#proc').value]?.source||'',p_mat:MAT[$('#mat').value]?.source||'',p_sort:$('#sort').value,p_date:t==='capacity'&&$('#date').value||null});
     if(onlyFav)args.p_ids=favRows.filter(r=>r.kind===t).map(r=>r.item_id);
+    if(own)args.p_mine=true;
     if(onlyMine){
       args.p_mine=true;
       const [table,col]={demand:['bids','demand_id'],capacity:['inquiries','capacity_id']}[t]||[];
@@ -590,7 +597,7 @@ async function fetchPage(t,favRows){
     }
   }
   const key=JSON.stringify([args,onlyFav,onlyMine,user?.id]);
-  const filtersKey=JSON.stringify([t,single,args.p_q,args.p_region,args.p_proc,args.p_mat,args.p_sort,args.p_date,onlyFav,onlyMine]);
+  const filtersKey=JSON.stringify([t,single,args.p_q,args.p_region,args.p_proc,args.p_mat,args.p_sort,args.p_date,onlyFav,onlyMine,own]);
   if(filtersKey!==pageKey){page=1;pageKey=filtersKey}
   let hit=await sb.rpc('search_ids',{...args,p_offset:(page-1)*PER});
   if(!hit.error&&!hit.data.length&&page>1){page=1;hit=await sb.rpc('search_ids',{...args,p_offset:0})}
@@ -615,13 +622,13 @@ function draw(){
   const d=tab==='demand',c=tab==='capacity',table=tables[tab],single=tab==='factory'?viewId():0;
   const pages=Math.max(1,Math.ceil(total/PER));
   $('#back').hidden=!single;$('#layout').classList.toggle('one',!!single);$('#list').classList.toggle('single',!!single);
-  $('#total').textContent=busy?'':`符合 ${total} 筆`;
+  $('#total').textContent=busy?'':myPosts?`我發布的 ${total} 筆`:`符合 ${total} 筆`;
   $('#filters').hidden=$('#ftoggle').hidden=!!single;
   $('#pager').hidden=busy||pages<2;
   $('#pager span').textContent=`第 ${page} / ${pages} 頁，共 ${total} 筆`;
   $('#pager [data-step="-1"]').disabled=page<=1;
   $('#pager [data-step="1"]').disabled=page>=pages;
-  $('#list').innerHTML=rows.map(x=>`<article class="card">${d&&newOrders.has(x.id)?'<span class="badge new">新</span> ':''}${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small>${desc(x,single===x.id)}${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):x.contact?`<p>聯絡：${link(x.contact)}</p>`:`<p><small>${user?'完成公司認證後可查看聯絡方式。':'登入並完成公司認證後可查看聯絡方式。'}</small></p>`}${user&&x.owner===user.id?`<div class="owner"><button data-edit="${Number(x.id)}">編輯</button><button data-del="${table}:${Number(x.id)}">刪除</button></div>`:''}</article>`).join('')||(busy?'<p>讀取中…</p>':'<p>目前沒有資料。</p>');
+  $('#list').innerHTML=rows.map(x=>`<article class="card">${d&&newOrders.has(x.id)?'<span class="badge new">新</span> ':''}${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small>${desc(x,single===x.id)}${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):x.contact?`<p>聯絡：${link(x.contact)}</p>`:`<p><small>${user?'完成公司認證後可查看聯絡方式。':'登入並完成公司認證後可查看聯絡方式。'}</small></p>`}${user&&x.owner===user.id?`<div class="owner"><button data-edit="${Number(x.id)}">編輯</button><button data-del="${table}:${Number(x.id)}">刪除</button></div>`:''}</article>`).join('')||(busy?'<p>讀取中…</p>':(myPosts?'<p>你在這一類還沒有發布資料。</p>':'<p>目前沒有資料。</p>'));
   chips();cmpBar();
 }
 // 通知：新訂單（別人的新需求）、新報價、新洽詢、圖面申請、未讀訊息。已讀狀態只記在這台瀏覽器
@@ -691,7 +698,7 @@ $('#notes').onclick=async e=>{
   if(!n.pending){markRead([n.key]);notes=notes.filter(x=>x!==n)}
   showNotes(false);
   for(const id of ['#proc','#mat','#region','#sort','#date'])$(id).value='';
-  $('#mine').checked=$('#favonly').checked=false;
+  $('#mine').checked=$('#favonly').checked=false;setMyPosts(false);
   document.querySelector(`[data-t=${n.tab}]`).click();
   $('#q').value=n.title||'';
   await load();
@@ -771,6 +778,7 @@ function session(s){
   window.chatReset?.();
   $('#dlg').close();dlgId=0;$('#dbody').innerHTML='';
   $('#hero').hidden=!!user;
+  setMyPosts(false);$('#myposts').hidden=!user;
   showAuth(false);$('#signin').hidden=!!user;$('#minewrap').hidden=!user;$('#favwrap').hidden=!user;$('#who').hidden=!user;
   $('#who span').textContent=user?user.email:'';$('#who').title=user?'已登入：'+user.email:'';
   form();load();
@@ -782,9 +790,29 @@ $('#q').oninput=search;
 $('#date').oninput=search;
 $('#mine').onchange=$('#region').onchange=$('#proc').onchange=$('#mat').onchange=$('#sort').onchange=()=>load();
 $('#ftoggle').onclick=()=>{const on=$('#filters').classList.toggle('open');$('#ftoggle').setAttribute('aria-expanded',on);$('#ftoggle').textContent=on?'收合篩選 ▴':'篩選 ▾'};
-$('#clear').onclick=()=>{for(const id of ['#q','#proc','#mat','#region','#sort','#date'])$(id).value='';$('#mine').checked=$('#favonly').checked=false;load()};
+$('#clear').onclick=()=>{for(const id of ['#q','#proc','#mat','#region','#sort','#date'])$(id).value='';$('#mine').checked=$('#favonly').checked=false;setMyPosts(false);load()};
 $('#pager').onclick=e=>{const step=+e.target.dataset.step;if(!step)return;page+=step;load().then(()=>$('nav').scrollIntoView())};
-$('#favonly').onchange=()=>load();
+$('#favonly').onchange=$('#mine').onchange=()=>{setMyPosts(false);load()};
+$('#myposts').onclick=async()=>{
+  if(!sb||!user)return;
+  const on=!myPosts;
+  if(on){
+    for(const id of ['#q','#proc','#mat','#region','#sort','#date'])$(id).value='';
+    $('#mine').checked=$('#favonly').checked=false;
+    if(viewId())history.replaceState(null,'',location.pathname+location.search);
+  }
+  setMyPosts(on);
+  if(on){
+    // 目前分頁沒有自己的資料時，跳到有資料的分頁
+    const kinds=Object.keys(tables),uid=user.id;
+    const res=await Promise.all(kinds.map(k=>sb.from(tables[k]).select('id',{count:'exact',head:true}).eq('owner',uid)));
+    if(!myPosts||user?.id!==uid)return;
+    const has=kinds.filter((k,i)=>res[i].count);
+    if(has.length&&!has.includes(tab)){document.querySelector(`[data-t=${has[0]}]`).click();return}
+    if(!has.length&&res.every(r=>!r.error))say('你還沒有發布任何資料。');
+  }
+  load();
+};
 const route=()=>{if(!sb)return;if(viewId()&&tab!=='factory')document.querySelector('[data-t=factory]').click();else load()};
 addEventListener('hashchange',route);
 document.querySelector('.cta').onclick=e=>{
@@ -878,7 +906,7 @@ document.addEventListener('click',async e=>{
   if(e.target.dataset.match){
     const x=rows.find(r=>r.id===+e.target.dataset.match);if(!x)return;
     for(const id of ['#q','#region','#sort'])$(id).value='';
-    $('#mine').checked=$('#favonly').checked=false;
+    $('#mine').checked=$('#favonly').checked=false;setMyPosts(false);
     $('#proc').value=PROC[x.process]?x.process:'';$('#mat').value=MAT[x.material]?x.material:'';
     document.querySelector('[data-t=factory]').click();
     say('已依這則需求的製程與材質篩選工廠。按「清除篩選」可看全部。');$('nav').scrollIntoView();return;
