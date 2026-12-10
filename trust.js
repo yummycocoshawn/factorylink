@@ -2,6 +2,7 @@
 (()=>{
   $('#who').insertAdjacentHTML('afterbegin','<button type="button" id="verifybtn">認證</button> <button type="button" id="adminbtn" hidden>審核</button> ');
   document.body.insertAdjacentHTML('beforeend','<dialog id="trust" aria-label="認證"><div id="tbody"></div><p><button type="button" id="tclose">關閉</button></p></dialog>');
+  $('nav').insertAdjacentHTML('beforebegin','<p class="note" id="need" hidden><span></span> <button type="button" id="needbtn">前往認證</button></p>');
   const dlg=$('#trust'),box=$('#tbody');
   const STATE={pending:'審核中',approved:'已通過',rejected:'未通過'};
   let view='';
@@ -12,12 +13,18 @@
   const docs=()=>sb.storage.from('qualifications');
   // status：null 尚未讀到、'none' 未申請、pending、approved、rejected；管理者視為 approved
   let status=null;
+  function banner(){
+    const show=!!user&&!!status&&status!=='approved';
+    $('#need').hidden=!show;
+    $('#need span').textContent=status==='pending'?'公司認證審核中，通過後才能使用聊天、AI、發布與報價等功能。':status==='rejected'?'公司認證未通過，請重新填寫。':'完成公司認證後，才能使用聊天、AI、發布與報價等功能。';
+  }
+  $('#needbtn').onclick=()=>mine();
   async function mine(){
     view='mine';
     const r=await sb.from('buyer_verifications').select('*').eq('owner',user.id);
     if(r.error){open('<p>讀取失敗，請稍後再試。</p>');return}
     const v=r.data[0];
-    if($('#adminbtn').hidden)status=v?v.status:'none';
+    if($('#adminbtn').hidden){status=v?v.status:'none';banner()}
     const field=(name,label,max,extra='')=>`<label>${label}<input name="${name}" required maxlength="${max}" ${extra}></label>`;
     const form=`<form id="bverify">
       ${field('company','公司或商號名稱（與登記相同）',100)}
@@ -52,15 +59,19 @@
   async function update(){
     const uid=user?.id;
     $('#adminbtn').hidden=true;delete $('#adminbtn').dataset.count;
-    if(!uid){status=null;dlg.close();return}
+    if(!uid){status=null;banner();dlg.close();return}
     const a=await sb.rpc('is_admin');
     if(user?.id!==uid)return;
     if(a.data!==true){
       const v=await sb.from('buyer_verifications').select('status').eq('owner',uid);
-      if(user?.id===uid&&!v.error)status=v.data[0]?.status||'none';
+      if(user?.id===uid&&!v.error){
+        const was=status;status=v.data[0]?.status||'none';banner();
+        // 剛通過審核：重新讀取，才看得到聯絡方式與報價
+        if(was&&was!=='approved'&&status==='approved')load();
+      }
       return;
     }
-    status='approved';
+    status='approved';banner();
     $('#adminbtn').hidden=false;
     const r=await sb.rpc('admin_verifications');
     const n=(r.data||[]).filter(x=>x.status==='pending').length;
@@ -77,7 +88,7 @@
       const old=await docs().list(user.id);
       if(old.data?.length)await docs().remove(old.data.map(f=>user.id+'/'+f.name));
       const {error}=await sb.from('buyer_verifications').delete().eq('owner',user.id);
-      if(error)fail('失敗：'+error.message);else{status='none';await mine();load()}
+      if(error)fail('失敗：'+error.message);else{status='none';banner();await mine();load()}
       return;
     }
     if(t.dataset.doc){
@@ -113,9 +124,10 @@
     const {error}=await sb.from('factory_verifications').delete().eq('factory_id',id);
     if(error)say('失敗：'+error.message);else load();
   });
-  // 尚未通過審核時，攔下發布、報價、洽詢，改開公司資質登記
+  // 尚未通過審核時，攔下所有互動功能，改開公司資質登記
+  const LOCKED='#open,details.act>summary,#chatbtn,#aibtn,[data-chat],[data-fav],[data-edit],[data-drawings],[data-status],#favonly,details:has(>form[data-verify])>summary,details:has(>form[data-review])>summary';
   document.addEventListener('click',e=>{
-    if(!user||status==='approved'||!e.target.closest('#open,details.act>summary'))return;
+    if(!user||status==='approved'||!e.target.closest(LOCKED))return;
     e.preventDefault();e.stopPropagation();
     mine();
   },true);

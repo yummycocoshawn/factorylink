@@ -254,6 +254,7 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 #bverify label{display:grid;gap:2px;font-size:.9rem}
 #bverify label.agree{display:flex;gap:8px;align-items:flex-start}
 #bverify{padding:0;margin:8px 0}
+#need{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 </style>
 </head>
 <body>
@@ -595,8 +596,12 @@ async function fetchPage(t,favRows){
   const ids=hit.data.map(r=>r.id),count=+(hit.data[0]?.total||0);
   if(!ids.length)return {data:[],count};
   const child={demand:'bids',capacity:'inquiries'}[t],embed=t==='demand'?'bids(*),drawing_access(requester,approved)':`${child}(*)`;
-  const r=await sb.from(tables[t]).select(child&&user?`*,${embed}`:t==='factory'&&!user?FCOLS:'*').in('id',ids);
+  const r=await sb.from(tables[t]).select(child&&user?`*,${embed}`:t==='factory'?FCOLS:'*').in('id',ids);
   if(r.error)return r;
+  if(t==='factory'&&user){
+    const c=await sb.rpc('factory_contacts',{p_ids:ids});
+    for(const x of r.data)x.contact=c.data?.find(k=>k.id===x.id)?.contact;
+  }
   return {data:ids.map(id=>r.data.find(x=>x.id===id)).filter(Boolean),count};
 }
 const expanded=new Set();
@@ -614,7 +619,7 @@ function draw(){
   $('#pager span').textContent=`第 ${page} / ${pages} 頁，共 ${total} 筆`;
   $('#pager [data-step="-1"]').disabled=page<=1;
   $('#pager [data-step="1"]').disabled=page>=pages;
-  $('#list').innerHTML=rows.map(x=>`<article class="card">${d&&newOrders.has(x.id)?'<span class="badge new">新</span> ':''}${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small>${desc(x,single===x.id)}${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):user?`<p>聯絡：${link(x.contact)}</p>`:'<p><small>登入後可查看聯絡方式。</small></p>'}${user&&x.owner===user.id?`<div class="owner"><button data-edit="${Number(x.id)}">編輯</button><button data-del="${table}:${Number(x.id)}">刪除</button></div>`:''}</article>`).join('')||(busy?'<p>讀取中…</p>':'<p>目前沒有資料。</p>');
+  $('#list').innerHTML=rows.map(x=>`<article class="card">${d&&newOrders.has(x.id)?'<span class="badge new">新</span> ':''}${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small>${desc(x,single===x.id)}${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):x.contact?`<p>聯絡：${link(x.contact)}</p>`:`<p><small>${user?'完成公司認證後可查看聯絡方式。':'登入並完成公司認證後可查看聯絡方式。'}</small></p>`}${user&&x.owner===user.id?`<div class="owner"><button data-edit="${Number(x.id)}">編輯</button><button data-del="${table}:${Number(x.id)}">刪除</button></div>`:''}</article>`).join('')||(busy?'<p>讀取中…</p>':'<p>目前沒有資料。</p>');
   chips();cmpBar();
 }
 // 通知：新訂單（別人的新需求）、新報價、新洽詢、圖面申請、未讀訊息。已讀狀態只記在這台瀏覽器
@@ -940,6 +945,6 @@ else{
 </script>
 <script src="chat.js?6"></script>
 <script src="ai.js?4"></script>
-<script src="trust.js?2"></script>
+<script src="trust.js?3"></script>
 </body>
 </html>
