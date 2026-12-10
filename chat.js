@@ -1,12 +1,13 @@
 // 站內聊天視窗。使用 index.html 的 sb、user、esc、link、$
 (()=>{
   document.body.insertAdjacentHTML('beforeend',`<button type="button" id="chatbtn" aria-controls="chat" hidden>訊息</button>
-<aside id="chat" aria-label="訊息" hidden><header><button type="button" id="chatback" hidden aria-label="回對話清單">←</button><strong id="chattitle"></strong><button type="button" id="chatdrop" hidden>移除對話</button><button type="button" id="chatclose" aria-label="關閉">✕</button></header>
+<aside id="chat" aria-label="訊息" hidden><header><button type="button" id="chatback" hidden aria-label="回對話清單">←</button><strong id="chattitle"></strong><button type="button" id="chatreport" hidden>檢舉</button><button type="button" id="chatdrop" hidden>移除對話</button><button type="button" id="chatclose" aria-label="關閉">✕</button></header>
 <div id="chatbody"></div><p id="chaterr" role="status" hidden></p>
 <form id="chatform" hidden><input name="name" maxlength="100" placeholder="你的公司或姓名（對方會看到）"><textarea name="body" maxlength="1000" rows="2" required placeholder="輸入訊息"></textarea><div class="chatactions"><label class="attach">傳圖片<input type="file" id="chatfile" accept="image/*"></label><button type="submit">傳送</button></div></form></aside>`);
   const box=$('#chat'),body=$('#chatbody'),form=$('#chatform'),btn=$('#chatbtn');
   // current：開啟中的對話 id；target：尚未建立的新對話
   let chats=[],last={},counts={},current=0,target=null,owner=null,shown='';
+  window.chatCurrent=()=>current;
   const pics=()=>sb.storage.from('chat-images');
   // 簽名網址保留 50 分鐘，避免每次重畫都重新產生
   const urls=new Map();
@@ -63,7 +64,7 @@
   }
   async function render(){
     $('#chatback').hidden=!current&&!target;
-    $('#chatdrop').hidden=!current;
+    $('#chatdrop').hidden=$('#chatreport').hidden=!current;
     form.hidden=!current&&!target;
     form.elements.name.hidden=!target;form.elements.name.required=!!target;
     if(target){

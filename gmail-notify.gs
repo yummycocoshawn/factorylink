@@ -50,3 +50,35 @@ function checkNewDemands() {
 function stop() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
 }
+
+// ===== 寄通知信給網站使用者 =====
+// 第一次手動執行 setupMail：產生金鑰（只存在這支程式裡），並在執行紀錄印出一行 SQL。
+// 把那行 SQL 貼到 Supabase 的 SQL Editor 執行一次，之後每 5 分鐘自動寄出待寄的通知。
+function setupMail() {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty('mailKey');
+  if (!key) {
+    key = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty('mailKey', key);
+  }
+  const hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'sendQueue') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('sendQueue').timeBased().everyMinutes(5).create();
+  Logger.log("insert into public.mail_key (hash) values ('" + hash + "') on conflict do nothing;");
+}
+
+function sendQueue() {
+  // 免費 Gmail 每天約可寄 100 封，額度用完就留到之後
+  if (MailApp.getRemainingDailyQuota() < 20) return;
+  const res = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/rpc/mail_take', {
+    method: 'post', contentType: 'application/json', headers: { apikey: SUPABASE_KEY },
+    payload: JSON.stringify({ p_key: PropertiesService.getScriptProperties().getProperty('mailKey') })
+  });
+  JSON.parse(res.getContentText()).forEach(function (m) {
+    MailApp.sendEmail(m.email, '【FactoryLink】' + m.subject,
+      m.body + '\n\n到網站查看：' + SITE + '\n\n這是系統通知信，請不要直接回覆。', { name: 'FactoryLink' });
+  });
+}

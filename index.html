@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FactoryLink 工廠直連平台</title>
+<meta name="description" content="FactoryLink 工廠直連：發布 CNC、鈑金、射出、模具等加工需求，比較工廠報價，尋找閒置產能與合作工廠。">
+<link rel="canonical" href="https://yummycocoshawn.github.io/factorylink/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="FactoryLink 工廠直連平台">
+<meta property="og:description" content="發布加工需求、比較工廠報價、尋找閒置產能。">
+<meta property="og:url" content="https://yummycocoshawn.github.io/factorylink/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d4e89'/%3E%3Cpath d='M5 26V12l7 5v-5l7 5V6h6v20z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root{--ink:#17212b;--bg:#f4f6f5;--card:#fff;--line:#d5dcda;--accent:#0f6e63}
@@ -259,6 +265,19 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 #auth,#auth input{scroll-margin-top:140px}
 #myposts.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
 @media(max-width:600px){#toolbar #sortwrap{flex-basis:100%}#toolbar #sort{width:100%;max-width:none}#toolbar #myposts,#toolbar #open{flex:1;margin:0}}
+.flag{margin:4px 0 0;text-align:right;font-size:.85rem}
+.flag button.link{color:#7a8580}
+#extra{width:min(560px,94vw);max-height:88vh;overflow:auto;border:0;border-radius:10px;padding:16px}
+#extra::backdrop{background:#0007}
+#extra ul{padding:0;list-style:none}
+#extra .vrow{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
+#extra .vrow input{margin:6px 0}
+#extra pre{white-space:pre-wrap;background:#f4f6f5;padding:8px;border-radius:6px;font:inherit;font-size:.85rem}
+#extra button{min-height:40px}
+.steps{display:flex;flex-wrap:wrap;gap:4px;padding:0;margin:8px 0;list-style:none;font-size:.75rem}
+.steps li{padding:2px 8px;border-radius:99px;background:#e7ebea;color:#5b6965}
+.steps li.done{background:#e3f1e6;color:#1c6b34;font-weight:700}
+@media(max-width:600px){#toolbar #open{flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -288,7 +307,7 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 <input name="password" type="password" required minlength="8" placeholder="密碼（至少 8 碼）" autocomplete="current-password">
 <button type="submit" value="in">登入</button><button type="submit" value="up">註冊新帳號</button>
 <button type="button" id="forgot">忘記密碼</button>
-<small style="grid-column:1/-1">註冊即表示你已閱讀<a href="privacy.html" target="_blank">隱私權政策</a>。</small>
+<small style="grid-column:1/-1">註冊即表示你同意<a href="terms.html" target="_blank">服務條款</a>與<a href="privacy.html" target="_blank">隱私權政策</a>。</small>
 </form>
 <form id="reset" hidden>
 <strong>設定新密碼</strong>
@@ -414,7 +433,7 @@ function bids(x){
   const mine=x.owner===user.id;
   const list=[...(x.bids||[])].sort((p,q)=>p.price-q.price);
   const low=Math.min(...list.map(q=>q.price)),fast=Math.min(...list.map(q=>q.days)),many=list.length>1;
-  const trs=list.map(q=>`<tr><td data-th="工廠">${esc(q.name)}${x.updated_at&&Date.parse(x.updated_at)>Date.parse(q.created_at)?'<br><mark>出價後需求有修改，請重新確認</mark>':''}</td><td data-th="總價">NT$ ${Number(q.price).toLocaleString()}${many&&q.price===low?' <span class="badge">最低價</span>':''}</td><td data-th="交期">${Number(q.days)} 天${many&&q.days===fast?' <span class="badge">最快</span>':''}</td><td data-th="聯絡">${link(q.contact)}${mine?`<br><button type="button" data-chat="bid:${Number(q.id)}:${esc(q.owner)}" data-title="${esc(q.name)}">傳訊息</button>`:''}${q.owner===user.id?`<br><button data-del="bids:${Number(q.id)}">撤回</button>`:''}</td></tr>`).join('');
+  const trs=list.map(q=>`<tr><td data-th="工廠">${esc(q.name)}${x.updated_at&&Date.parse(x.updated_at)>Date.parse(q.created_at)?'<br><mark>出價後需求有修改，請重新確認</mark>':''}</td><td data-th="總價">NT$ ${Number(q.price).toLocaleString()}${many&&q.price===low?' <span class="badge">最低價</span>':''}</td><td data-th="交期">${Number(q.days)} 天${many&&q.days===fast?' <span class="badge">最快</span>':''}</td><td data-th="聯絡">${link(q.contact)}${mine&&['open','talking'].includes(x.status)?`<br><button type="button" data-pick="${Number(q.id)}">選這家</button>`:''}${mine?`<br><button type="button" data-chat="bid:${Number(q.id)}:${esc(q.owner)}" data-title="${esc(q.name)}">傳訊息</button>`:''}${q.owner===user.id?`<br><button data-del="bids:${Number(q.id)}">撤回</button>`:''}</td></tr>`).join('');
   const table=list.length?`<div class="scroll"><table class="quotes"><tr><th>工廠</th><th>總價</th><th>交期</th><th>聯絡</th></tr>${trs}</table></div>`:'<p><small>尚無</small></p>';
   if(mine)return `<details class="fold" data-key="bid${Number(x.id)}"><summary>收到的報價（${list.length}）</summary>${table}</details>`;
   return (list.length?`<div class="fold"><strong>我的報價</strong>${table}</div>`:'')+(ended(x)?'<p><small>此需求目前不接受報價。</small></p>':`<details class="act"><summary>我要報價</summary><form data-demand="${Number(x.id)}">
@@ -443,7 +462,7 @@ async function openDrawings(id){
     const v=ids.length?(await sb.from('factories').select('owner,title').eq('verified',true).in('owner',ids)).data||[]:[];
     const who=acc.data.map(a=>{const names=v.filter(f=>f.owner===a.requester).map(f=>f.title).join('、');
       return `<li>${esc(a.name)}<br><small>${names?'已驗證工廠：'+esc(names):'未驗證（名稱是對方自己填的）'}・${a.approved?'已同意':'待處理'}</small><br>${a.approved?'':`<button type="button" data-allow="${esc(a.requester)}">同意</button> `}<button type="button" data-deny="${esc(a.requester)}">${a.approved?'收回權限':'拒絕'}</button></li>`}).join('');
-    body=`<ul>${list||'<li>尚未上傳</li>'}</ul>${files.data.length<5?'<label>上傳圖面（PDF、JPG、PNG，每個 5MB 以內，最多 5 個）<input type="file" accept=".pdf,.jpg,.jpeg,.png" data-sheet="'+esc(dir)+'"></label>':''}<h4>查看申請</h4><ul>${who||'<li>目前沒有</li>'}</ul><p><small>只有你和你同意的會員看得到。對方下載過的檔案無法收回，請先確認對方身分。</small></p>`;
+    body=`<ul>${list||'<li>尚未上傳</li>'}</ul>${files.data.length<5?'<label>上傳圖面（PDF、JPG、PNG、STEP、IGES、DWG、DXF，每個 10MB 以內，最多 5 個）<input type="file" accept=".pdf,.jpg,.jpeg,.png,.step,.stp,.igs,.iges,.dwg,.dxf" data-sheet="'+esc(dir)+'"></label>':''}<h4>查看申請</h4><ul>${who||'<li>目前沒有</li>'}</ul><p><small>只有你和你同意的會員看得到。對方下載過的檔案無法收回，請先確認對方身分。</small></p>`;
   }else{
     const a=acc.data.find(r=>r.requester===user.id);
     body=a?.approved?`<ul>${list||'<li>目前沒有檔案</li>'}</ul><p><small>圖面僅供評估這個案件，請勿轉傳。</small></p>`
@@ -628,7 +647,7 @@ function draw(){
   $('#pager span').textContent=`第 ${page} / ${pages} 頁，共 ${total} 筆`;
   $('#pager [data-step="-1"]').disabled=page<=1;
   $('#pager [data-step="1"]').disabled=page>=pages;
-  $('#list').innerHTML=rows.map(x=>`<article class="card">${d&&newOrders.has(x.id)?'<span class="badge new">新</span> ':''}${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small>${desc(x,single===x.id)}${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):x.contact?`<p>聯絡：${link(x.contact)}</p>`:`<p><small>${user?'完成公司認證後可查看聯絡方式。':'登入並完成公司認證後可查看聯絡方式。'}</small></p>`}${user&&x.owner===user.id?`<div class="owner"><button data-edit="${Number(x.id)}">編輯</button><button data-del="${table}:${Number(x.id)}">刪除</button></div>`:''}</article>`).join('')||(busy?'<p>讀取中…</p>':(myPosts?'<p>你在這一類還沒有發布資料。</p>':'<p>目前沒有資料。</p>'));
+  $('#list').innerHTML=rows.map(x=>`<article class="card">${d&&newOrders.has(x.id)?'<span class="badge new">新</span> ':''}${badge(x)}<h3>${esc(x.title)}</h3><small>${esc(x.place)}${x.updated_at?`・${new Date(x.updated_at).toLocaleString('zh-TW')} 修改過`:''}</small>${desc(x,single===x.id)}${more(x,single===x.id)}${c?`<p>可接單：${esc(x.start_date)} 至 ${esc(x.end_date)}${x.end_date<today()?'（已過期）':''}</p>`+inquiries(x):d?bids(x):x.contact?`<p>聯絡：${link(x.contact)}</p>`:`<p><small>${user?'完成公司認證後可查看聯絡方式。':'登入並完成公司認證後可查看聯絡方式。'}</small></p>`}${user&&x.owner===user.id?`<div class="owner"><button data-edit="${Number(x.id)}">編輯</button><button data-del="${table}:${Number(x.id)}">刪除</button></div>`:''}${user&&x.owner!==user.id?`<p class="flag"><button type="button" class="link" data-report="${tab}:${Number(x.id)}">檢舉</button></p>`:''}</article>`).join('')||(busy?'<p>讀取中…</p>':(myPosts?'<p>你在這一類還沒有發布資料。</p>':'<p>目前沒有資料。</p>'));
   chips();cmpBar();
 }
 // 通知：新訂單（別人的新需求）、新報價、新洽詢、圖面申請、未讀訊息。已讀狀態只記在這台瀏覽器
@@ -872,10 +891,10 @@ document.addEventListener('change',async e=>{
   }
   const sheet=e.target.dataset?.sheet;
   if(sheet&&file){
-    const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[file.type];
-    if(!ext||file.size>5242880){dsay('只接受 5MB 以內的 PDF、JPG、PNG。');e.target.value='';return}
+    const raw=file.name.split('.').pop().toLowerCase(),ext=raw==='jpeg'?'jpg':raw;
+    if(!['pdf','jpg','png','step','stp','igs','iges','dwg','dxf'].includes(ext)||file.size>10485760){dsay('只接受 10MB 以內的 PDF、JPG、PNG、STEP、IGES、DWG、DXF。');e.target.value='';return}
     e.target.disabled=true;dsay('上傳中…');
-    const {error}=await sheets().upload(`${sheet}/${Date.now()}.${ext}`,file,{contentType:file.type});
+    const {error}=await sheets().upload(`${sheet}/${Date.now()}.${ext}`,file,{contentType:{pdf:'application/pdf',jpg:'image/jpeg',png:'image/png'}[ext]||'application/octet-stream'});
     if(error){dsay('上傳失敗：'+error.message);e.target.disabled=false;e.target.value='';return}
     await openDrawings(dlgId);load();return;
   }
@@ -973,8 +992,9 @@ else{
   sb.auth.onAuthStateChange((event,s)=>setTimeout(()=>{if(event==='PASSWORD_RECOVERY')$('#reset').hidden=false;if(event==='SIGNED_OUT')$('#reset').hidden=true;session(s)},0));
 }
 </script>
-<script src="chat.js?6"></script>
+<script src="chat.js?7"></script>
 <script src="ai.js?4"></script>
-<script src="trust.js?4"></script>
+<script src="trust.js?5"></script>
+<script src="extra.js?1"></script>
 </body>
 </html>

@@ -18,8 +18,9 @@
     $('#verifybtn').textContent=ok?'已認證':'認證';
     $('#verifybtn').classList.toggle('ok',ok);
     const show=!!user&&!!status&&status!=='approved';
+    $('#needbtn').hidden=status==='banned';
     $('#need').hidden=!show;
-    $('#need span').textContent=status==='pending'?'公司認證審核中，通過後才能使用聊天、AI、發布與報價等功能。':status==='rejected'?'公司認證未通過，請重新填寫。':'完成公司認證後，才能使用聊天、AI、發布與報價等功能。';
+    $('#need span').textContent=status==='banned'?'這個帳號已被停權，只能瀏覽。有疑問請聯絡 wudinghao013@gmail.com。':status==='pending'?'公司認證審核中，通過後才能使用聊天、AI、發布與報價等功能。':status==='rejected'?'公司認證未通過，請重新填寫。':'完成公司認證後，才能使用聊天、AI、發布與報價等功能。';
   }
   $('#needbtn').onclick=()=>mine();
   async function mine(){
@@ -56,7 +57,7 @@
     const list=r.data.sort((p,q)=>rank[p.status]-rank[q.status]);
     const items=list.map(x=>`<li class="vrow"><b>${x.kind==='factory'?'工廠':'公司'}：${esc(x.label)}</b><br>公司：${esc(x.company)}<br>統編：${esc(x.tax_id)}<br>${x.kind==='buyer'&&more[x.ref]?.doc?`地址：${esc(more[x.ref].address)}<br>營業項目：${esc(more[x.ref].business)}<br>聯絡人：${esc(more[x.ref].contact_name)}（${esc(more[x.ref].phone)}）<br><button type="button" data-doc="${esc(more[x.ref].doc)}">下載證明文件</button><br>`:''}狀態：${STATE[x.status]}${x.note?'（'+esc(x.note)+'）':''}<br>
       ${x.status!=='approved'?`<button type="button" data-decide="yes" data-kind="${x.kind}" data-ref="${esc(x.ref)}">通過</button> `:''}${x.status!=='rejected'?`<button type="button" data-decide="no" data-kind="${x.kind}" data-ref="${esc(x.ref)}">${x.status==='approved'?'撤銷':'退回'}</button>`:''}</li>`).join('');
-    open(`<h3>認證審核（待審 ${list.filter(x=>x.status==='pending').length} 件）</h3>${msg}<p><small>通過前請到<a href="https://findbiz.nat.gov.tw/" target="_blank" rel="noopener">經濟部商工登記公示資料</a>核對公司名稱與統編是否相符，並確認申請人確實代表這家公司。</small></p><input id="vnote" maxlength="200" placeholder="退回原因（可不填，申請人看得到）"><ul>${items||'<li>目前沒有申請</li>'}</ul>`);
+    open(`<h3>認證審核（待審 ${list.filter(x=>x.status==='pending').length} 件）</h3><p><button type="button" id="areports">檢舉與停權</button> <button type="button" id="abackup">下載資料備份</button></p>${msg}<p><small>通過前請到<a href="https://findbiz.nat.gov.tw/" target="_blank" rel="noopener">經濟部商工登記公示資料</a>核對公司名稱與統編是否相符，並確認申請人確實代表這家公司。</small></p><input id="vnote" maxlength="200" placeholder="退回原因（可不填，申請人看得到）"><ul>${items||'<li>目前沒有申請</li>'}</ul>`);
   }
 
   async function update(){
@@ -67,6 +68,8 @@
     if(user?.id!==uid)return;
     if(a.data!==true){
       const v=await sb.from('buyer_verifications').select('status').eq('owner',uid);
+      const out=await sb.rpc('am_banned');
+      if(user?.id===uid&&out.data===true){status='banned';banner();return}
       if(user?.id===uid&&!v.error){
         const was=status;status=v.data[0]?.status||'none';banner();
         // 剛通過審核：重新讀取，才看得到聯絡方式與報價
@@ -128,7 +131,7 @@
     if(error)say('失敗：'+error.message);else load();
   });
   // 尚未通過審核時，攔下所有互動功能，改開公司資質登記
-  const LOCKED='#open,details.act>summary,#chatbtn,#aibtn,[data-chat],[data-fav],[data-edit],[data-drawings],[data-status],#favonly,details:has(>form[data-verify])>summary,details:has(>form[data-review])>summary';
+  const LOCKED='#open,details.act>summary,#chatbtn,#aibtn,[data-chat],[data-fav],[data-edit],[data-drawings],[data-status],[data-pick],#ordersbtn,#favonly,details:has(>form[data-verify])>summary,details:has(>form[data-review])>summary';
   document.addEventListener('click',e=>{
     if(!user||status==='approved'||!e.target.closest(LOCKED))return;
     e.preventDefault();e.stopPropagation();
