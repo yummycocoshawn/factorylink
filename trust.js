@@ -28,7 +28,7 @@
     const r=await sb.from('buyer_verifications').select('*').eq('owner',user.id);
     if(r.error){open('<p>讀取失敗，請稍後再試。</p>');return}
     const v=r.data[0];
-    if($('#adminbtn').hidden){status=v?v.status:'none';banner()}
+    if($('#adminbtn').hidden&&status!=='banned'){status=v?v.status:'none';banner()}
     const field=(name,label,max,extra='')=>`<label>${label}<input name="${name}" required maxlength="${max}" ${extra}></label>`;
     const form=`<form id="bverify">
       ${field('company','公司或商號名稱（與登記相同）',100)}
@@ -135,6 +135,7 @@
   document.addEventListener('click',e=>{
     if(!user||status==='approved'||!e.target.closest(LOCKED))return;
     e.preventDefault();e.stopPropagation();
+    if(status==='banned'){say($('#need span').textContent);update();return}
     mine();
   },true);
   let last;
