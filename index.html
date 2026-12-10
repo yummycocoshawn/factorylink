@@ -246,6 +246,11 @@ details.act[open]>summary{background:#fff;color:var(--cta);border:1px solid var(
 .badge.new{background:#d62828;color:#fff}
 .row .unread{justify-self:start;background:#d62828;color:#fff;border-radius:99px;padding:0 8px;font-size:.75rem}
 #chat header #chatdrop{font-size:.8rem;border:1px solid #fff6;border-radius:6px;padding:2px 8px}
+#who #verifybtn,#who #adminbtn{position:relative}
+#adminbtn[data-count]::after{position:absolute;top:-6px;right:-6px;margin:0}
+#trust ul{padding-left:0;list-style:none}
+.vrow{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0}
+@media(max-width:760px){#top .account{gap:5px}#top .account button{padding-left:9px;padding-right:9px;font-size:.85rem}#top .brand{font-size:1.05rem}}
 </style>
 </head>
 <body>
@@ -456,7 +461,11 @@ async function dialogClick(t){
   if(error){dsay('失敗：'+error.message);return}
   await openDrawings(dlgId);load();
 }
-let favs=new Set(),counts={},extra=[],photos=[],applied=false;
+let favs=new Set(),counts={},extra=[],photos=[],applied=null,buyers={};
+function buyerLine(owner){
+  const b=buyers[owner];
+  return `<p>${b?.verified?'<span class="badge">買家已認證</span>':'<span class="badge off">買家未認證</span>'} <small>成交案件 ${Number(b?.deals||0)} 件（買家自行標記）</small></p>`;
+}
 const bucket=()=>sb.storage.from('factory-photos');
 function gallery(x){
   const mine=user&&x.owner===user.id,dir=`${x.owner}/${x.id}`;
@@ -465,7 +474,11 @@ function gallery(x){
 }
 function verifyBox(x){
   if(!user||x.owner!==user.id||x.verified)return '';
-  if(applied)return '<p><small>驗證申請已送出，等待管理者審核。</small></p>';
+  if(applied){
+    if(applied.status==='pending')return '<p><small>驗證申請已送出，等待管理者審核。</small></p>';
+    const why=applied.status==='rejected'?'驗證申請未通過'+(applied.note?'：'+esc(applied.note):'。'):'工廠改名或驗證已取消，需要重新申請。';
+    return `<p><small>${why}</small> <button type="button" data-reapply="${Number(x.id)}">重新申請</button></p>`;
+  }
   return `<details><summary>申請身分驗證</summary><form data-verify="${Number(x.id)}"><input name="company" required maxlength="100" placeholder="登記公司或商號名稱"><input name="tax_id" required pattern="[0-9]{8}" inputmode="numeric" placeholder="統一編號（8 碼，只有你和管理者看得到）"><button type="submit">送出申請</button></form></details>`;
 }
 // 重新編碼成 JPEG：縮小檔案，並移除照片內的拍攝位置等資訊
@@ -514,7 +527,7 @@ function more(x,single){
   let star=talk+(user?`<button type="button" data-fav="${Number(x.id)}" aria-pressed="${favs.has(tab+':'+x.id)}">${favs.has(tab+':'+x.id)?'★ 已收藏':'☆ 收藏'}</button> `:'');
   if(star)star=`<p>${star}</p>`;
   const match=x.process||x.material?`<p><button type="button" data-match="${Number(x.id)}">找符合的工廠</button></p>`:'';
-  if(tab==='demand')return `${specs(x)}${match}${drawingButton(x)}${user&&x.owner===user.id?`<label>案件狀態 <select data-status="${Number(x.id)}">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===x.status?' selected':''}>${v}</option>`).join('')}</select></label>`:''}<p><small>${x.deadline?'報價截止：'+esc(x.deadline):'未設截止日'}・${Number(counts[x.id]||0)} 家已報價</small></p>${star}`;
+  if(tab==='demand')return `${buyerLine(x.owner)}${specs(x)}${match}${drawingButton(x)}${user&&x.owner===user.id?`<label>案件狀態 <select data-status="${Number(x.id)}">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===x.status?' selected':''}>${v}</option>`).join('')}</select></label>`:''}<p><small>${x.deadline?'報價截止：'+esc(x.deadline):'未設截止日'}・${Number(counts[x.id]||0)} 家已報價</small></p>${star}`;
   if(tab!=='factory')return star;
   if(!single)return `<p>${rating(x.id)}</p>${factTags(x)}<p><a href="#factory-${Number(x.id)}">查看介紹頁</a>　<button type="button" data-cmp="${Number(x.id)}" aria-pressed="${cmp.has(x.id)}">${cmp.has(x.id)?'✓ 已加入比較':'加入比較'}</button></p>${star}`;
   const li=extra.map(c=>`<li>${esc(c.title)}（${esc(c.start_date)} 至 ${esc(c.end_date)}）</li>`);
@@ -718,7 +731,8 @@ async function load(quiet){
   const one=t==='factory'&&(data||[]).find(x=>x.id===viewId());
   const caps=one?await sb.from('capacities').select('*').eq('owner',one.owner).gte('end_date',today()):{data:[]};
   const pics=one?(await bucket().list(`${one.owner}/${one.id}`,{sortBy:{column:'name',order:'asc'}})).data||[]:[];
-  const asked=!!(one&&user&&one.owner===user.id&&(await sb.from('factory_verifications').select('factory_id').eq('factory_id',one.id)).data?.length);
+  const asked=one&&user&&one.owner===user.id?(await sb.from('factory_verifications').select('status,note').eq('factory_id',one.id)).data?.[0]||null:null;
+  const trusted=t==='demand'?(await sb.rpc('buyer_trust')).data||[]:[];
   const rate=t==='factory'?(await sb.rpc('factory_ratings')).data||[]:[];
   const said=one?(await sb.from('reviews').select('id,rating,comment,created_at').eq('factory_id',one.id).order('created_at',{ascending:false}).limit(50)).data||[]:[];
   const state={can:false,mine:null};
@@ -728,9 +742,9 @@ async function load(quiet){
   counts=Object.fromEntries((c.data||[]).map(r=>[r.demand_id,r.factories]));
   extra=caps.data||[];
   drawings=Object.fromEntries(d.map(r=>[r.demand_id,r.files]));
-  photos=pics.map(p=>p.name);applied=asked;
+  photos=pics.map(p=>p.name);applied=asked;buyers=Object.fromEntries(trusted.map(r=>[r.owner,r]));
   ratings=Object.fromEntries(rate.map(r=>[r.factory_id,r]));reviews=said;reviewState=state;
-  const sig=JSON.stringify([res.count,page,p.data,d,t,data,c.data,f.data,caps.data,pics,asked,user?.id,today(),rate,said,state]);
+  const sig=JSON.stringify([res.count,page,p.data,d,t,data,c.data,f.data,caps.data,pics,asked,user?.id,today(),rate,said,state,trusted]);
   if(quiet&&sig===shown)return;
   shown=sig;
   rows=data||[];total=res.count||0;busy=false;regions((p.data||[]).map(r=>r.place));quiet?redraw():draw();stats();
@@ -923,5 +937,6 @@ else{
 </script>
 <script src="chat.js?6"></script>
 <script src="ai.js?4"></script>
+<script src="trust.js?1"></script>
 </body>
 </html>
